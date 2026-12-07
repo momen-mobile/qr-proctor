@@ -25,7 +25,7 @@ export async function onRequestPost({ request, env }) {
     const ip = getClientIp(request);
     const users = await sql`
       SELECT id, username, full_name, email, role, password_hash, password_salt, is_active
-      FROM users WHERE username = ${username} LIMIT 1
+      FROM users WHERE LOWER(username) = LOWER(${username}) LIMIT 1
     `;
     if (users.length === 0 || !users[0].is_active) {
       return jsonResponse({ error: "Invalid username or password" }, 401);

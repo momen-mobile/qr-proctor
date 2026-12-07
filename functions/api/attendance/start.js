@@ -9,7 +9,10 @@ export async function onRequestPost({ request, env }) {
     const body = await readJson(request);
     const sessionId = requireInt(body.session_id, "session_id");
     const roomId = requireInt(body.room_id, "room_id");
-    const rotation = Math.max(30, Math.min(60, Number(body.rotation_seconds) || 45));
+    const rawRot = Number(body.rotation_seconds);
+    const rotation = Number.isFinite(rawRot) && rawRot > 0
+      ? Math.max(30, Math.min(31536000, rawRot))
+      : 31536000;
 
     const result = await startRoomAttendance(
       sql,

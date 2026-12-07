@@ -1,4 +1,4 @@
-﻿import { getSql, jsonResponse } from "../../lib/db.mjs";
+import { getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, requireUser } from "../../lib/http.mjs";
 
 export async function onRequestGet({ request, env }) {
@@ -165,6 +165,15 @@ export async function onRequestGet({ request, env }) {
           `
         : [];
 
+    const sessionRooms =
+      user.role === "ADMIN"
+        ? await sql`
+            SELECT DISTINCT session_id, room_id
+            FROM proctor_assignments
+            WHERE status = 'ACTIVE'
+          `
+        : [];
+
     return jsonResponse({
       examinations,
       sessions,
@@ -173,6 +182,7 @@ export async function onRequestGet({ request, env }) {
       seniors,
       proctors,
       senior_assignments: seniorAssignments,
+      session_rooms: sessionRooms,
       user: {
         id: user.id,
         username: user.username,

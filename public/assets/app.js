@@ -216,7 +216,7 @@ function bindEvents() {
   $("sessionSelect").addEventListener("change", () => {
     state.dashboard = null;
     $("roomPanel").hidden = true;
-    if (state.user?.role === "SENIOR") fillRoomSelect($("roomSelect"), $("sessionSelect").value);
+    fillRoomSelect($("roomSelect"), $("sessionSelect").value);
   });
   $("roomSelect").addEventListener("change", () => {
     state.dashboard = null;
@@ -242,6 +242,7 @@ function bindEvents() {
       toast("اضغط Ctrl+C لنسخ الرابط");
     }
   });
+  $("printQrBtn").addEventListener("click", () => printRoomQr());
 
   $("rosterBody").addEventListener("click", (event) => {
     const button = event.target.closest("button[data-action]");
@@ -415,14 +416,24 @@ async function loadLookups() {
 
 function allowedRoomsForSession(sessionId) {
   const rooms = state.lookups?.rooms || [];
-  if (state.user?.role !== "SENIOR") return rooms;
   const id = Number(sessionId);
-  const roomIds = new Set(
-    (state.lookups?.senior_assignments || [])
-      .filter((assignment) => assignment.session_id === id)
-      .map((assignment) => assignment.room_id),
-  );
-  return rooms.filter((room) => roomIds.has(room.id));
+  if (state.user?.role === "SENIOR") {
+    const roomIds = new Set(
+      (state.lookups?.senior_assignments || [])
+        .filter((assignment) => assignment.session_id === id)
+        .map((assignment) => assignment.room_id),
+    );
+    return rooms.filter((room) => roomIds.has(room.id));
+  }
+  const sessionRooms = state.lookups?.session_rooms || [];
+  if (sessionRooms.length > 0 && id) {
+    const roomIds = new Set(
+      sessionRooms.filter((sr) => sr.session_id === id).map((sr) => sr.room_id),
+    );
+    const filtered = rooms.filter((room) => roomIds.has(room.id));
+    if (filtered.length > 0) return filtered;
+  }
+  return rooms;
 }
 
 function fillRoomSelect(el, sessionId) {
@@ -435,9 +446,10 @@ function fillRoomSelect(el, sessionId) {
 }
 
 function syncSeniorRoomOptions() {
-  if (state.user?.role !== "SENIOR") return;
   fillRoomSelect($("roomSelect"), $("sessionSelect").value);
-  fillRoomSelect($("replacementRoom"), $("replacementSession").value);
+  if (state.user?.role === "SENIOR") {
+    fillRoomSelect($("replacementRoom"), $("replacementSession").value);
+  }
 }
 
 function populateReportRooms() {
@@ -542,11 +554,39 @@ async function startAttendance() {
   if (!d) return;
   const res = await api("/api/attendance/start", {
     method: "POST",
-    body: { session_id: d.meta.session_id, room_id: d.meta.room_id, rotation_seconds: 45 },
+    body: { session_id: d.meta.session_id, room_id: d.meta.room_id, rotation_seconds: 31536000 },
   });
   toast("تم بدء الحضور", "ok");
   await loadRoom();
   if (res.qr) renderQr(res.qr, true);
+}
+
+function printRoomQr() {
+  const d = state.dashboard;
+  const img = $("qrBox").querySelector("img") || $("qrBox").querySelector("canvas");
+  if (!d || !img) {
+    toast("ابدأ الحضور أولًا لإظهار رمز QR", "error");
+    return;
+  }
+  const src = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
+  const w = window.open("", "_blank", "width=520,height=680");
+  if (!w) return toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+  const m = d.meta || {};
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR القاعة</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;text-align:center;padding:32px}
+    .box{border:2px solid #111;border-radius:16px;padding:24px;max-width:400px;margin:auto}
+    h1{font-size:22px;margin:0 0 8px}p{margin:6px 0;color:#333;font-size:15px}
+    img{margin:18px auto;display:block;width:260px;height:260px}</style></head><body>
+    <div class="box">
+      <h1>${escapeHtml(m.building_name || "")} — قاعة ${escapeHtml(m.room_number || "")}</h1>
+      <p>${escapeHtml(m.session_name || "")} (${escapeHtml(m.exam_date || "")})</p>
+      <p>${d.senior ? `السينيور: ${escapeHtml(d.senior.full_name)}` : ""}</p>
+      <img src="${src}" alt="QR Code">
+      <p>امسح الرمز لتسجيل حضور المراقبين</p>
+    </div></body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 250);
 }
 
 async function refreshQr(silent = false) {
@@ -601,6 +641,10 @@ function renderQr(qr, isOpen) {
   $("qrIssued").textContent = `صدر: ${fmtTime(qr.issued_at)}`;
 
   const expires = new Date(qr.expires_at).getTime();
+  if (expires - Date.now() > 86400 * 1000) {
+    $("qrCountdown").textContent = "مفتوحة (حتى إغلاق القاعة أو التحديث)";
+    return;
+  }
   const tick = () => {
     const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
     $("qrCountdown").textContent = `${remaining} ثانية`;

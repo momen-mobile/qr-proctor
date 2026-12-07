@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.edgeone/
+dist/
+*.log
+*.tmp
+.tmp/
+.DS_Store
+Thumbs.db

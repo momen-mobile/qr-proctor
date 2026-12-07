@@ -1,0 +1,24 @@
+{
+  "name": "est-smart-proctor-attendance",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "EST Smart Proctor Attendance system for Tencent EdgeOne Pages + Neon PostgreSQL",
+  "scripts": {
+    "dev": "edgeone pages dev",
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/system.test.mjs",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  }
+}

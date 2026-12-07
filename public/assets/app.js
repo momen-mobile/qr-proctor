@@ -1,0 +1,798 @@
+const REPORT_TYPES = {
+  FULL_EXAM: "تقرير الحضور الكامل",
+  BUILDING: "تقرير حسب المبنى",
+  ROOM: "تقرير حسب القاعة",
+  SENIOR: "تقرير حسب السينيور",
+  MISSING: "المراقبون الغائبون",
+  PENDING: "طلبات بانتظار الموافقة",
+  REJECTED: "الطلبات المرفوضة",
+  REPLACEMENTS: "سجل البدلاء",
+  MANUAL: "الإدخال اليدوي",
+  AUDIT: "سجل التدقيق",
+};
+
+const STATUS = {
+  NOT_REQUESTED: ["لم يسجل", ""],
+  PENDING_APPROVAL: ["بانتظار الموافقة", "warn"],
+  PRESENT_APPROVED: ["معتمد", "ok"],
+  MANUALLY_ADDED_APPROVED: ["إدخال يدوي", "ok"],
+  REJECTED: ["مرفوض", "bad"],
+  ABSENT: ["غائب", "bad"],
+};
+
+const state = {
+  csrf: null,
+  user: null,
+  lookups: null,
+  dashboard: null,
+  currentQr: null,
+  qrTimer: null,
+  refreshInFlight: false,
+  reportRows: [],
+};
+
+const $ = (id) => document.getElementById(id);
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function toast(message, type = "") {
+  const el = $("toast");
+  el.textContent = message;
+  el.className = `toast show ${type}`;
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => {
+    el.className = "toast";
+  }, 3600);
+}
+
+function statusBadge(status) {
+  const [label, tone] = STATUS[status] || [status || "—", ""];
+  return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+}
+
+async function api(path, options = {}) {
+  const method = (options.method || "GET").toUpperCase();
+  const headers = { ...(options.headers || {}) };
+  let body = options.body;
+  const isForm = body instanceof FormData;
+  if (body !== undefined && !isForm && typeof body !== "string") {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(body);
+  }
+  if (method !== "GET" && method !== "HEAD" && state.csrf) {
+    headers["X-CSRF-Token"] = state.csrf;
+  }
+
+  const res = await fetch(path, {
+    method,
+    credentials: "same-origin",
+    headers,
+    body,
+  });
+
+  const contentType = res.headers.get("Content-Type") || "";
+  const data = contentType.includes("application/json")
+    ? await res.json()
+    : await res.text();
+
+  if (!res.ok) {
+    const error = new Error((data && data.error) || `Request failed (${res.status})`);
+    error.status = res.status;
+    error.code = data && data.code;
+    if (res.status === 401) showLogin();
+    throw error;
+  }
+  return data;
+}
+
+function showLogin() {
+  stopQrTimer();
+  $("appView").hidden = true;
+  $("loginView").hidden = false;
+  $("loginView").style.display = "";
+}
+
+function showApp() {
+  $("loginView").hidden = true;
+  $("loginView").style.display = "none";
+  $("appView").hidden = false;
+}
+
+function fillSelect(el, items, valueFn, labelFn, placeholder = null) {
+  const current = el.value;
+  el.innerHTML = "";
+  if (placeholder !== null) {
+    const opt = document.createElement("option");
+    opt.value = "";
+    opt.textContent = placeholder;
+    el.appendChild(opt);
+  }
+  for (const item of items || []) {
+    const opt = document.createElement("option");
+    opt.value = String(valueFn(item));
+    opt.textContent = labelFn(item);
+    el.appendChild(opt);
+  }
+  if (current && [...el.options].some((o) => o.value === current)) el.value = current;
+}
+
+function optionHtml(items, valueFn, labelFn) {
+  return (items || [])
+    .map((item) => `<option value="${escapeHtml(valueFn(item))}">${escapeHtml(labelFn(item))}</option>`)
+    .join("");
+}
+
+function fmtTime(value) {
+  if (!value || value === "-") return "—";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString("en-GB", { hour12: false });
+}
+
+async function init() {
+  bindEvents();
+  try {
+    const me = await api("/api/auth/me");
+    state.csrf = me.csrf_token;
+    state.user = me.user;
+    await enterApp();
+  } catch {
+    showLogin();
+  }
+}
+
+async function enterApp() {
+  showApp();
+  $("userName").textContent = state.user.full_name || state.user.username;
+  $("userRole").textContent = state.user.role === "ADMIN" ? "إدارة" : "سينيور";
+  const isAdmin = state.user.role === "ADMIN";
+  document.querySelectorAll("[data-admin]").forEach((el) => {
+    el.hidden = !isAdmin;
+  });
+  await loadLookups();
+  if (isAdmin) {
+    await Promise.all([loadReplacements(), loadBatches()]);
+  } else {
+    await loadReplacements();
+  }
+}
+
+function bindEvents() {
+  $("loginForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const errorEl = $("loginError");
+    errorEl.hidden = true;
+    const btn = $("loginBtn");
+    btn.disabled = true;
+    btn.textContent = "جاري الدخول...";
+    try {
+      const res = await api("/api/auth/login", {
+        method: "POST",
+        body: {
+          username: $("username").value.trim(),
+          password: $("password").value,
+        },
+      });
+      state.csrf = res.csrf_token;
+      state.user = res.user;
+      await enterApp();
+      toast("تم تسجيل الدخول", "ok");
+    } catch (err) {
+      errorEl.textContent = err.message;
+      errorEl.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "تسجيل الدخول";
+    }
+  });
+
+  $("logoutBtn").addEventListener("click", async () => {
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Session may already be gone.
+    }
+    state.csrf = null;
+    state.user = null;
+    state.lookups = null;
+    state.dashboard = null;
+    $("password").value = "";
+    showLogin();
+    toast("تم تسجيل الخروج");
+  });
+
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => activateTab(tab.dataset.tab));
+  });
+
+  $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
+  $("sessionSelect").addEventListener("change", () => {
+    state.dashboard = null;
+    $("roomPanel").hidden = true;
+    if (state.user?.role === "SENIOR") fillRoomSelect($("roomSelect"), $("sessionSelect").value);
+  });
+  $("roomSelect").addEventListener("change", () => {
+    state.dashboard = null;
+    $("roomPanel").hidden = true;
+  });
+  $("replacementSession").addEventListener("change", () => {
+    if (state.user?.role === "SENIOR") {
+      fillRoomSelect($("replacementRoom"), $("replacementSession").value);
+    }
+  });
+
+  $("startBtn").addEventListener("click", () => startAttendance().catch((err) => toast(err.message, "error")));
+  $("refreshQrBtn").addEventListener("click", () => refreshQr(false).catch((err) => toast(err.message, "error")));
+  $("closeBtn").addEventListener("click", () => closeAttendance().catch((err) => toast(err.message, "error")));
+  $("copyLinkBtn").addEventListener("click", async () => {
+    const link = $("checkinLink").value;
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast("تم نسخ الرابط", "ok");
+    } catch {
+      $("checkinLink").select();
+      toast("اضغط Ctrl+C لنسخ الرابط");
+    }
+  });
+
+  $("rosterBody").addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-action]");
+    if (!button) return;
+    const action = button.dataset.action;
+    const id = Number(button.dataset.id);
+    const proctorId = Number(button.dataset.proctor);
+    if (action === "approve") reviewAttendance(id, "APPROVE").catch((err) => toast(err.message, "error"));
+    if (action === "reject") reviewAttendance(id, "REJECT").catch((err) => toast(err.message, "error"));
+    if (action === "manual") manualAttendance(proctorId).catch((err) => toast(err.message, "error"));
+    if (action === "replacement") requestReplacementFor(proctorId).catch((err) => toast(err.message, "error"));
+  });
+
+  $("reassignForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/assignments/reassign", {
+        method: "POST",
+        body: {
+          session_id: Number($("reassignSession").value),
+          proctor_id: Number($("reassignProctor").value),
+          new_room_id: Number($("reassignRoom").value),
+          role_in_room: $("reassignRole").value.trim() || "Proctor",
+          reason: $("reassignReason").value.trim() || "Dynamic adjustment",
+        },
+      });
+      toast("تم تنفيذ إعادة التوزيع", "ok");
+      if (state.dashboard) await loadRoom();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("replacementForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    try {
+      await api("/api/replacements", {
+        method: "POST",
+        body: {
+          session_id: Number($("replacementSession").value),
+          room_id: Number($("replacementRoom").value),
+          missing_proctor_id: Number($("replacementProctor").value),
+          reason: $("replacementReason").value.trim(),
+        },
+      });
+      toast("تم إرسال طلب البديل", "ok");
+      $("replacementReason").value = "";
+      await loadReplacements();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("reloadReplacementsBtn").addEventListener("click", () => loadReplacements().catch((err) => toast(err.message, "error")));
+  $("replacementsList").addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-approve]");
+    if (!button) return;
+    const id = Number(button.dataset.approve);
+    const select = document.querySelector(`[data-replacement-for="${id}"]`);
+    const notes = document.querySelector(`[data-notes-for="${id}"]`);
+    if (!select || !select.value) return toast("اختر المراقب البديل أولًا", "error");
+    try {
+      await api("/api/replacements/approve", {
+        method: "POST",
+        body: {
+          replacement_request_id: id,
+          replacement_proctor_id: Number(select.value),
+          resolution_notes: notes ? notes.value.trim() : "",
+        },
+      });
+      toast("تم اعتماد البديل", "ok");
+      await loadReplacements();
+    } catch (err) {
+      toast(err.message, "error");
+    }
+  });
+
+  $("reportForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    loadReport().catch((err) => toast(err.message, "error"));
+  });
+  $("downloadReportBtn").addEventListener("click", () => downloadReport().catch((err) => toast(err.message, "error")));
+  $("reportBuilding").addEventListener("change", () => populateReportRooms());
+  $("reloadBatchesBtn").addEventListener("click", () => loadBatches().catch((err) => toast(err.message, "error")));
+
+  $("importForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const file = $("importFile").files[0];
+    if (!file) return;
+    const form = new FormData();
+    form.append("file", file);
+    form.append("exam_code", $("importExamCode").value.trim() || "EST-DEC-2026");
+    const button = event.target.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      const preview = await api("/api/import/preview", { method: "POST", body: form });
+      $("importPreview").textContent =
+        `تمت المعاينة: ${preview.summary.total_rows} صف، صالح ${preview.summary.valid_rows}، ` +
+        `تحذيرات ${preview.summary.warning_rows}، أخطاء ${preview.summary.error_rows}.`;
+      $("importActions").innerHTML =
+        `<button class="btn teal" type="button" id="commitImportBtn" data-batch="${preview.batch_id}">تأكيد الاستيراد (${preview.total_preview_records} سجل)</button>`;
+      $("commitImportBtn").addEventListener("click", () => commitImport(preview.batch_id));
+      await loadBatches();
+    } catch (err) {
+      toast(err.message, "error");
+      $("importPreview").textContent = "";
+      $("importActions").innerHTML = "";
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+function activateTab(name) {
+  document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
+  document.querySelectorAll(".panel").forEach((panel) => panel.classList.toggle("active", panel.id === `panel-${name}`));
+  if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
+  if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
+}
+
+async function loadLookups() {
+  const data = await api("/api/lookups");
+  state.lookups = data;
+
+  fillSelect($("sessionSelect"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("roomSelect"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`);
+  fillSelect($("reassignSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("reassignProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.employee_id ? ` (${p.employee_id})` : ""}`);
+  fillSelect($("reassignRoom"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`);
+  fillSelect($("replacementSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("replacementRoom"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`);
+  fillSelect($("replacementProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.mobile_normalized ? ` — ${p.mobile_normalized}` : ""}`);
+  fillSelect($("reportSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "كل الجلسات");
+  fillSelect($("reportBuilding"), data.buildings, (b) => b.id, (b) => b.name, "كل المباني");
+  fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "كل السينيورز");
+
+  $("reportType").innerHTML = Object.entries(REPORT_TYPES)
+    .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
+    .join("");
+  populateReportRooms();
+  syncSeniorRoomOptions();
+}
+
+function allowedRoomsForSession(sessionId) {
+  const rooms = state.lookups?.rooms || [];
+  if (state.user?.role !== "SENIOR") return rooms;
+  const id = Number(sessionId);
+  const roomIds = new Set(
+    (state.lookups?.senior_assignments || [])
+      .filter((assignment) => assignment.session_id === id)
+      .map((assignment) => assignment.room_id),
+  );
+  return rooms.filter((room) => roomIds.has(room.id));
+}
+
+function fillRoomSelect(el, sessionId) {
+  fillSelect(
+    el,
+    allowedRoomsForSession(sessionId),
+    (r) => r.id,
+    (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`,
+  );
+}
+
+function syncSeniorRoomOptions() {
+  if (state.user?.role !== "SENIOR") return;
+  fillRoomSelect($("roomSelect"), $("sessionSelect").value);
+  fillRoomSelect($("replacementRoom"), $("replacementSession").value);
+}
+
+function populateReportRooms() {
+  const buildingId = Number($("reportBuilding").value);
+  const rooms = (state.lookups?.rooms || []).filter((r) => !buildingId || r.building_id === buildingId);
+  fillSelect($("reportRoom"), rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`, "كل القاعات");
+}
+
+async function loadRoom() {
+  const sessionId = Number($("sessionSelect").value);
+  const roomId = Number($("roomSelect").value);
+  if (!sessionId || !roomId) return toast("اختر الجلسة والقاعة أولًا", "error");
+  const data = await api(`/api/dashboard?session_id=${sessionId}&room_id=${roomId}`);
+  state.dashboard = data;
+  renderDashboard();
+}
+
+function stopQrTimer() {
+  if (state.qrTimer) {
+    clearInterval(state.qrTimer);
+    state.qrTimer = null;
+  }
+}
+
+function renderDashboard() {
+  const d = state.dashboard;
+  if (!d) return;
+  $("roomPanel").hidden = false;
+
+  const meta = d.meta || {};
+  $("roomTitle").textContent = `${meta.building_name || "—"} — قاعة ${meta.room_number || "—"}`;
+  $("roomMeta").textContent =
+    `${meta.examination_name || "—"} · ${meta.exam_date || "—"} · ${meta.session_name || "—"} · EST ${meta.est_type || "—"}`;
+
+  const att = d.attendance_session;
+  const badge = $("attendanceBadge");
+  if (!att) {
+    badge.textContent = "لم يبدأ";
+    badge.className = "badge";
+  } else if (att.status === "OPEN") {
+    badge.textContent = "مفتوح";
+    badge.className = "badge ok";
+  } else {
+    badge.textContent = "مغلق";
+    badge.className = "badge bad";
+  }
+
+  const isOpen = att && att.status === "OPEN";
+  $("startBtn").disabled = Boolean(att);
+  $("refreshQrBtn").disabled = !isOpen;
+  $("closeBtn").disabled = !isOpen;
+
+  const stats = d.stats || {};
+  $("statTotal").textContent = stats.total_assigned ?? 0;
+  $("statApproved").textContent = stats.approved ?? 0;
+  $("statPending").textContent = stats.pending_approval ?? 0;
+  $("statMissing").textContent = stats.missing ?? 0;
+
+  $("seniorInfo").textContent = d.senior
+    ? `السينيور المسؤول: ${d.senior.full_name}${d.senior.mobile_normalized ? ` — ${d.senior.mobile_normalized}` : ""}`
+    : "لا يوجد سينيور مسؤول مسجل لهذه القاعة.";
+
+  $("rosterNotice").textContent = d.roster?.length ? `${d.roster.length} مراقب` : "لا يوجد مراقبون";
+  renderRoster(d.roster || []);
+  renderQr(d.active_qr, isOpen);
+}
+
+function renderRoster(roster) {
+  const tbody = $("rosterBody");
+  if (!roster.length) {
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">لا يوجد مراقبون في هذه القاعة</div></td></tr>`;
+    return;
+  }
+  const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
+  tbody.innerHTML = roster
+    .map((p) => {
+      const canReview = p.attendance_status === "PENDING_APPROVAL";
+      const canManual = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const canReplace = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      return `
+        <tr>
+          <td><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
+          <td>${escapeHtml(p.role_in_room || "—")}</td>
+          <td class="mono">${escapeHtml(p.mobile_normalized || "—")}</td>
+          <td>${statusBadge(p.attendance_status)}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td>${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td>
+            <div class="actions">
+              ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">اعتماد</button>
+                <button class="btn small danger" data-action="reject" data-id="${p.record_id}">رفض</button>` : ""}
+              ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">إدخال يدوي</button>` : ""}
+              ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">طلب بديل</button>` : ""}
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join("");
+}
+
+async function startAttendance() {
+  const d = state.dashboard;
+  if (!d) return;
+  const res = await api("/api/attendance/start", {
+    method: "POST",
+    body: { session_id: d.meta.session_id, room_id: d.meta.room_id, rotation_seconds: 45 },
+  });
+  toast("تم بدء الحضور", "ok");
+  await loadRoom();
+  if (res.qr) renderQr(res.qr, true);
+}
+
+async function refreshQr(silent = false) {
+  if (state.refreshInFlight) return;
+  const att = state.dashboard?.attendance_session;
+  if (!att || att.status !== "OPEN") return;
+  state.refreshInFlight = true;
+  try {
+    const res = await api("/api/attendance/refresh", {
+      method: "POST",
+      body: { attendance_session_id: att.id },
+    });
+    renderQr(res.qr, true);
+    if (!silent) toast("تم تحديث QR", "ok");
+  } catch (err) {
+    if (!silent) toast(err.message, "error");
+  } finally {
+    state.refreshInFlight = false;
+  }
+}
+
+function renderQr(qr, isOpen) {
+  stopQrTimer();
+  const box = $("qrBox");
+  const linkInput = $("checkinLink");
+  state.currentQr = qr || null;
+  const qrToken = qr?.token || qr?.token_text || "";
+
+  if (!qrToken) {
+    box.innerHTML = `<div class="qr-empty">${
+      isOpen ? "اضغط “تحديث QR” لإصدار رمز جديد" : "لم يتم بدء الحضور بعد"
+    }</div>`;
+    linkInput.value = "";
+    $("qrCountdown").textContent = "—";
+    $("qrIssued").textContent = "—";
+    return;
+  }
+
+  const link = `${location.origin}/checkin.html?token=${encodeURIComponent(qrToken)}`;
+  linkInput.value = link;
+  box.innerHTML = "";
+  if (typeof QRCode !== "undefined") {
+    new QRCode(box, {
+      text: link,
+      width: 240,
+      height: 240,
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+  } else {
+    box.innerHTML = `<div class="qr-empty">تعذر تحميل مولّد QR</div>`;
+  }
+  $("qrIssued").textContent = `صدر: ${fmtTime(qr.issued_at)}`;
+
+  const expires = new Date(qr.expires_at).getTime();
+  const tick = () => {
+    const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
+    $("qrCountdown").textContent = `${remaining} ثانية`;
+    if (remaining <= 0) {
+      stopQrTimer();
+      if ($("autoRefresh").checked && state.dashboard?.attendance_session?.status === "OPEN") {
+        refreshQr(true);
+      }
+    }
+  };
+  tick();
+  state.qrTimer = setInterval(tick, 1000);
+}
+
+async function reviewAttendance(recordId, decision) {
+  if (!recordId) return;
+  let reason = "";
+  if (decision === "REJECT") {
+    reason = prompt("سبب الرفض (اختياري):") || "";
+  }
+  await api("/api/attendance/review", {
+    method: "POST",
+    body: { record_id: recordId, decision, reason },
+  });
+  toast(decision === "APPROVE" ? "تم اعتماد الحضور" : "تم رفض الطلب", "ok");
+  await loadRoom();
+}
+
+async function manualAttendance(proctorId) {
+  const d = state.dashboard;
+  if (!d) return;
+  const reason = prompt("سبب الإدخال اليدوي (مطلوب، 3 أحرف على الأقل):");
+  if (!reason || reason.trim().length < 3) return toast("سبب الإدخال اليدوي مطلوب", "error");
+  await api("/api/attendance/manual", {
+    method: "POST",
+    body: {
+      session_id: d.meta.session_id,
+      room_id: d.meta.room_id,
+      proctor_id: proctorId,
+      reason: reason.trim(),
+    },
+  });
+  toast("تم تسجيل الحضور يدويًا", "ok");
+  await loadRoom();
+}
+
+async function requestReplacementFor(proctorId) {
+  const d = state.dashboard;
+  if (!d) return;
+  const reason = prompt("سبب طلب البديل:", "لم يحضر حتى بدء الجلسة");
+  if (!reason || reason.trim().length < 3) return;
+  await api("/api/replacements", {
+    method: "POST",
+    body: {
+      session_id: d.meta.session_id,
+      room_id: d.meta.room_id,
+      missing_proctor_id: proctorId,
+      reason: reason.trim(),
+    },
+  });
+  toast("تم إرسال طلب البديل", "ok");
+  await loadReplacements();
+}
+
+async function closeAttendance() {
+  const att = state.dashboard?.attendance_session;
+  if (!att || att.status !== "OPEN") return;
+  if (!confirm("سيتم إغلاق الحضور وتسجيل غير المسجلين كغائبين. هل أنت متأكد؟")) return;
+  const notes = prompt("ملاحظات الإغلاق (اختياري):") || "";
+  await api("/api/attendance/close", {
+    method: "POST",
+    body: { attendance_session_id: att.id, closing_notes: notes },
+  });
+  toast("تم إغلاق الحضور", "ok");
+  await loadRoom();
+}
+
+async function loadReplacements() {
+  if (!$("replacementsList")) return;
+  const data = await api("/api/replacements");
+  const requests = data.requests || [];
+  const container = $("replacementsList");
+  if (!requests.length) {
+    container.innerHTML = `<div class="empty">لا توجد طلبات</div>`;
+    return;
+  }
+  const isAdmin = state.user?.role === "ADMIN";
+  const proctorOptions = optionHtml(
+    state.lookups?.proctors || [],
+    (p) => p.id,
+    (p) => `${p.full_name}${p.employee_id ? ` (${p.employee_id})` : ""}`,
+  );
+  container.innerHTML = requests
+    .map((r) => {
+      const tone = r.status === "PENDING" ? "warn" : r.status === "APPROVED_ASSIGNED" ? "ok" : "bad";
+      return `
+        <div class="list-item">
+          <div>
+            <div class="title">${escapeHtml(r.missing_proctor_name)} → ${escapeHtml(r.replacement_proctor_name || "بانتظار البديل")}</div>
+            <div class="sub">${escapeHtml(r.exam_date)} · ${escapeHtml(r.session_name || "")} · ${escapeHtml(r.building_name)} — ${escapeHtml(r.room_number)}</div>
+            <div class="sub">السبب: ${escapeHtml(r.reason)} · ${escapeHtml(fmtTime(r.created_at))}</div>
+          </div>
+          <div class="actions">
+            <span class="badge ${tone}">${escapeHtml(r.status)}</span>
+            ${
+              isAdmin && r.status === "PENDING"
+                ? `<select data-replacement-for="${r.id}" style="max-width:240px">
+                     <option value="">اختر البديل</option>${proctorOptions}
+                   </select>
+                   <input data-notes-for="${r.id}" placeholder="ملاحظات" style="max-width:180px">
+                   <button class="btn small teal" type="button" data-approve="${r.id}">اعتماد</button>`
+                : ""
+            }
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+async function loadReport() {
+  const params = new URLSearchParams();
+  params.set("type", $("reportType").value);
+  if ($("reportSession").value) params.set("session_id", $("reportSession").value);
+  if ($("reportBuilding").value) params.set("building_id", $("reportBuilding").value);
+  if ($("reportRoom").value) params.set("room_id", $("reportRoom").value);
+  if ($("reportSenior").value) params.set("senior_id", $("reportSenior").value);
+
+  const data = await api(`/api/reports?${params.toString()}`);
+  state.reportRows = data.rows || [];
+  $("reportSummary").textContent = `${data.title} — ${data.row_count} سجل`;
+  renderReportTable(state.reportRows.slice(0, 100));
+}
+
+function renderReportTable(rows) {
+  const container = $("reportTable");
+  if (!rows.length) {
+    container.innerHTML = `<div class="empty">لا توجد بيانات</div>`;
+    return;
+  }
+  const columns = Object.keys(rows[0]);
+  container.innerHTML = `
+    <table>
+      <thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${rows
+          .map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(row[c] ?? "—")}</td>`).join("")}</tr>`)
+          .join("")}
+      </tbody>
+    </table>`;
+}
+
+async function downloadReport() {
+  const params = new URLSearchParams();
+  params.set("type", $("reportType").value);
+  if ($("reportSession").value) params.set("session_id", $("reportSession").value);
+  if ($("reportBuilding").value) params.set("building_id", $("reportBuilding").value);
+  if ($("reportRoom").value) params.set("room_id", $("reportRoom").value);
+  if ($("reportSenior").value) params.set("senior_id", $("reportSenior").value);
+
+  const res = await fetch(`/api/reports/download?${params.toString()}`, { credentials: "same-origin" });
+  if (!res.ok) {
+    let message = `فشل تنزيل التقرير (${res.status})`;
+    try {
+      const data = await res.json();
+      if (data.error) message = data.error;
+    } catch {
+      // ignore
+    }
+    throw new Error(message);
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${$("reportType").value.toLowerCase()}_report.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+async function commitImport(batchId) {
+  const button = $("commitImportBtn");
+  if (button) button.disabled = true;
+  try {
+    const res = await api("/api/import/commit", {
+      method: "POST",
+      body: { batch_id: Number(batchId) },
+    });
+    toast(`تم استيراد ${res.imported_count} سجل`, "ok");
+    $("importPreview").textContent = "تم تأكيد الاستيراد.";
+    $("importActions").innerHTML = "";
+    await loadBatches();
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function loadBatches() {
+  if (!$("batchesList")) return;
+  const data = await api("/api/import/batches");
+  const batches = data.batches || [];
+  const container = $("batchesList");
+  if (!batches.length) {
+    container.innerHTML = `<div class="empty">لا توجد عمليات</div>`;
+    return;
+  }
+  container.innerHTML = batches
+    .map(
+      (b) => `
+      <div class="list-item">
+        <div>
+          <div class="title">${escapeHtml(b.filename)}</div>
+          <div class="sub">${escapeHtml(b.total_rows)} صف · ${escapeHtml(b.status)} · ${escapeHtml(fmtTime(b.created_at))}</div>
+        </div>
+        <span class="badge ${b.status === "CONFIRMED" ? "ok" : "warn"}">${escapeHtml(b.status)}</span>
+      </div>`,
+    )
+    .join("");
+}
+
+window.addEventListener("beforeunload", stopQrTimer);
+document.addEventListener("DOMContentLoaded", init);

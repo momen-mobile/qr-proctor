@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EST Smart Proctor Attendance</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body>
+  <section id="loginView" class="auth-body">
+    <form id="loginForm" class="auth-card" autocomplete="on">
+      <div class="brand-mark">EST</div>
+      <h1>نظام حضور المراقبين</h1>
+      <p class="sub">EST Smart Proctor Attendance — EdgeOne Pages + Neon PostgreSQL</p>
+      <div id="loginError" class="alert" hidden></div>
+      <div class="field">
+        <label for="username">اسم المستخدم</label>
+        <input id="username" name="username" type="text" autocomplete="username" required maxlength="80">
+      </div>
+      <div class="field">
+        <label for="password">كلمة المرور</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200">
+      </div>
+      <button id="loginBtn" class="btn block" type="submit">تسجيل الدخول</button>
+      <div class="auth-footer">
+        الدخول متاح لحسابات الإدارة والسينيور. بيانات الحساب الافتراضي موضحة في ملف README.
+      </div>
+    </form>
+  </section>
+
+  <div id="appView" class="app-shell" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo">EST</div>
+        <div>
+          <h1>Smart Proctor Attendance</h1>
+          <small>EdgeOne Pages · Neon PostgreSQL</small>
+        </div>
+      </div>
+      <div class="userbox">
+        <span id="userName">—</span>
+        <span id="userRole" class="role">—</span>
+        <button id="logoutBtn" class="btn secondary small" type="button">خروج</button>
+      </div>
+    </header>
+
+    <nav class="tabs" id="tabs">
+      <button class="tab active" type="button" data-tab="attendance">حضور القاعة</button>
+      <button class="tab" type="button" data-tab="reassign" data-admin="true">إعادة توزيع</button>
+      <button class="tab" type="button" data-tab="replacements">البدلاء</button>
+      <button class="tab" type="button" data-tab="reports" data-admin="true">التقارير</button>
+      <button class="tab" type="button" data-tab="import" data-admin="true">استيراد Excel</button>
+    </nav>
+
+    <main class="main">
+      <section class="panel active" id="panel-attendance">
+        <div class="card">
+          <h2>اختيار الجلسة والقاعة</h2>
+          <p class="card-sub">اختر الجلسة والقاعة لعرض كشف المراقبين وبدء/متابعة الحضور.</p>
+          <div class="grid controls">
+            <div class="field">
+              <label for="sessionSelect">الجلسة</label>
+              <select id="sessionSelect"></select>
+            </div>
+            <div class="field">
+              <label for="roomSelect">القاعة</label>
+              <select id="roomSelect"></select>
+            </div>
+            <div class="field">
+              <label>&nbsp;</label>
+              <button id="loadRoomBtn" class="btn teal" type="button">تحميل القاعة</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="roomPanel" hidden>
+          <div class="card">
+            <div class="room-head">
+              <div>
+                <h2 id="roomTitle">—</h2>
+                <div class="meta" id="roomMeta">—</div>
+              </div>
+              <div class="btn-row">
+                <span id="attendanceBadge" class="badge">—</span>
+                <button id="startBtn" class="btn teal" type="button">بدء الحضور</button>
+                <button id="refreshQrBtn" class="btn secondary" type="button">تحديث QR</button>
+                <button id="closeBtn" class="btn danger" type="button">إغلاق الحضور</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <h3>QR الحضور</h3>
+              <div class="qr-wrap">
+                <div id="qrBox" class="qr-box"><div class="qr-empty">لم يتم بدء الحضور بعد</div></div>
+                <div>
+                  <div class="notice">صلاحية الرمز</div>
+                  <div id="qrCountdown" class="countdown">—</div>
+                  <div id="qrIssued" class="notice">—</div>
+                  <div class="field" style="margin-top:12px">
+                    <label for="checkinLink">رابط تسجيل الحضور</label>
+                    <input id="checkinLink" class="mono" type="text" readonly>
+                  </div>
+                  <div class="btn-row">
+                    <button id="copyLinkBtn" class="btn ghost small" type="button">نسخ الرابط</button>
+                    <label class="notice"><input id="autoRefresh" type="checkbox" checked> تجديد تلقائي</label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>ملخص الحضور</h3>
+              <div class="grid two">
+                <div class="stat"><div id="statTotal" class="value">0</div><div class="label">إجمالي المراقبين</div></div>
+                <div class="stat ok"><div id="statApproved" class="value">0</div><div class="label">تم الاعتماد</div></div>
+                <div class="stat warn"><div id="statPending" class="value">0</div><div class="label">بانتظار الموافقة</div></div>
+                <div class="stat bad"><div id="statMissing" class="value">0</div><div class="label">لم يسجل / غائب</div></div>
+              </div>
+              <div class="notice" id="seniorInfo" style="margin-top:14px">—</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <h3 style="margin:0">كشف المراقبين</h3>
+              <span class="notice" id="rosterNotice"></span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>الاسم</th>
+                    <th>الدور</th>
+                    <th>الموبايل</th>
+                    <th>الحالة</th>
+                    <th>وقت الطلب</th>
+                    <th>إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody id="rosterBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-reassign">
+        <div class="card">
+          <h2>إعادة توزيع مراقب</h2>
+          <p class="card-sub">متاح للإدارة فقط، ويُمنع بعد تسجيل حضور المراقب في الجلسة.</p>
+          <form id="reassignForm">
+            <div class="grid two">
+              <div class="field">
+                <label for="reassignSession">الجلسة</label>
+                <select id="reassignSession" required></select>
+              </div>
+              <div class="field">
+                <label for="reassignProctor">المراقب</label>
+                <select id="reassignProctor" required></select>
+              </div>
+              <div class="field">
+                <label for="reassignRoom">القاعة الجديدة</label>
+                <select id="reassignRoom" required></select>
+              </div>
+              <div class="field">
+                <label for="reassignRole">الدور داخل القاعة</label>
+                <input id="reassignRole" type="text" value="Proctor" maxlength="80">
+              </div>
+            </div>
+            <div class="field">
+              <label for="reassignReason">سبب التعديل</label>
+              <input id="reassignReason" type="text" value="Dynamic adjustment" maxlength="500">
+            </div>
+            <button class="btn" type="submit">تنفيذ إعادة التوزيع</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-replacements">
+        <div class="card">
+          <h2>طلب بديل</h2>
+          <p class="card-sub">يقدمه السينيور عند غياب أحد المراقبين، وتعتمده الإدارة.</p>
+          <form id="replacementForm">
+            <div class="grid two">
+              <div class="field">
+                <label for="replacementSession">الجلسة</label>
+                <select id="replacementSession" required></select>
+              </div>
+              <div class="field">
+                <label for="replacementRoom">القاعة</label>
+                <select id="replacementRoom" required></select>
+              </div>
+              <div class="field">
+                <label for="replacementProctor">المراقب الغائب</label>
+                <select id="replacementProctor" required></select>
+              </div>
+              <div class="field">
+                <label for="replacementReason">السبب</label>
+                <input id="replacementReason" type="text" required minlength="3" maxlength="500" placeholder="مثال: لم يحضر حتى بدء الجلسة">
+              </div>
+            </div>
+            <button class="btn teal" type="submit">إرسال الطلب</button>
+          </form>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <h3 style="margin:0">طلبات البدلاء</h3>
+            <button id="reloadReplacementsBtn" class="btn ghost small" type="button">تحديث</button>
+          </div>
+          <div id="replacementsList" class="list"><div class="empty">لا توجد طلبات</div></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-reports">
+        <div class="card">
+          <h2>التقارير</h2>
+          <p class="card-sub">تصدير تقارير الحضور بصيغة Excel أو عرضها كـ JSON.</p>
+          <form id="reportForm">
+            <div class="grid three">
+              <div class="field">
+                <label for="reportType">نوع التقرير</label>
+                <select id="reportType"></select>
+              </div>
+              <div class="field">
+                <label for="reportSession">الجلسة (اختياري)</label>
+                <select id="reportSession"></select>
+              </div>
+              <div class="field">
+                <label for="reportBuilding">المبنى (اختياري)</label>
+                <select id="reportBuilding"></select>
+              </div>
+              <div class="field">
+                <label for="reportRoom">القاعة (اختياري)</label>
+                <select id="reportRoom"></select>
+              </div>
+              <div class="field">
+                <label for="reportSenior">السينيور (اختياري)</label>
+                <select id="reportSenior"></select>
+              </div>
+              <div class="field">
+                <label>&nbsp;</label>
+                <div class="btn-row">
+                  <button class="btn teal" type="submit">عرض</button>
+                  <button id="downloadReportBtn" class="btn" type="button">تنزيل Excel</button>
+                </div>
+              </div>
+            </div>
+          </form>
+          <div id="reportSummary" class="notice"></div>
+          <div id="reportTable" class="table-wrap" style="margin-top:12px"></div>
+        </div>
+      </section>
+
+      <section class="panel" id="panel-import">
+        <div class="card">
+          <h2>استيراد ملف Excel</h2>
+          <p class="card-sub">رفع ملف الشيت لمعاينته أولًا، ثم تأكيد الاستيراد. الحد الأقصى 8 MB.</p>
+          <form id="importForm">
+            <div class="grid two">
+              <div class="field">
+                <label for="importFile">ملف Excel</label>
+                <input id="importFile" type="file" accept=".xlsx,.xls" required>
+              </div>
+              <div class="field">
+                <label for="importExamCode">كود الاختبار</label>
+                <input id="importExamCode" type="text" value="EST-DEC-2026" maxlength="60">
+              </div>
+            </div>
+            <button class="btn teal" type="submit">معاينة الملف</button>
+          </form>
+          <div id="importPreview" class="notice" style="margin-top:14px"></div>
+          <div id="importActions" class="btn-row" style="margin-top:10px"></div>
+        </div>
+        <div class="card">
+          <div class="toolbar">
+            <h3 style="margin:0">آخر عمليات الاستيراد</h3>
+            <button id="reloadBatchesBtn" class="btn ghost small" type="button">تحديث</button>
+          </div>
+          <div id="batchesList" class="list"><div class="empty">لا توجد عمليات</div></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="/assets/qrcode.min.js" defer></script>
+  <script src="/assets/app.js" defer></script>
+</body>
+</html>

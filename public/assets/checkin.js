@@ -144,5 +144,12 @@ async function submitCheckin(event) {
 
 $("checkinForm").addEventListener("submit", submitCheckin);
 $("againBtn").addEventListener("click", () => loadContext());
+$("proctorSearch").addEventListener("input", () => {
+  const q = $("proctorSearch").value.trim().toLowerCase();
+  document.querySelectorAll("#proctorList .proctor-option").forEach((el) => {
+    const text = el.textContent.toLowerCase();
+    el.hidden = Boolean(q && !text.includes(q));
+  });
+});
 
 document.addEventListener("DOMContentLoaded", loadContext);

@@ -49,6 +49,7 @@
       <button class="tab" type="button" data-tab="reassign" data-admin="true">إعادة توزيع</button>
       <button class="tab" type="button" data-tab="replacements">البدلاء</button>
       <button class="tab" type="button" data-tab="reports" data-admin="true">التقارير</button>
+      <button class="tab" type="button" data-tab="accounts" data-admin="true">حسابات السينيور والهيد</button>
       <button class="tab" type="button" data-tab="import" data-admin="true">استيراد Excel</button>
     </nav>
 
@@ -251,6 +252,36 @@
           <div id="reportSummary" class="notice"></div>
           <div id="reportTable" class="table-wrap" style="margin-top:12px"></div>
         </div>
+      </section>
+
+      <section class="panel" id="panel-accounts">
+        <div class="card">
+          <div class="toolbar">
+            <div>
+              <h2 style="margin:0">حسابات السينيور والهيد وغرف الكنترول</h2>
+              <p class="card-sub" style="margin:4px 0 0">عرض يوزرات وباسوردات كل سينيور وكل هيد مع السينيورز التابعين له وغرف الكنترول للطباعة والتسليم.</p>
+            </div>
+            <div class="btn-row">
+              <button id="reloadAccountsBtn" class="btn secondary small" type="button">تحديث</button>
+              <button id="printAccountsBtn" class="btn teal" type="button">طباعة كشف الهيد والسينيورز</button>
+            </div>
+          </div>
+          <div class="grid three" style="margin-top:14px">
+            <div class="field">
+              <label for="accountsBuilding">المبنى / الهيد</label>
+              <select id="accountsBuilding"></select>
+            </div>
+            <div class="field">
+              <label for="accountsSession">الجلسة</label>
+              <select id="accountsSession"></select>
+            </div>
+            <div class="field">
+              <label for="accountsSearch">بحث سريع (اسم / يوزر / قاعة)</label>
+              <input id="accountsSearch" type="search" placeholder="ابحث باسم الهيد أو السينيور أو اليوزر...">
+            </div>
+          </div>
+        </div>
+        <div id="accountsContent"><div class="empty">جاري تحميل الحسابات...</div></div>
       </section>
 
       <section class="panel" id="panel-import">

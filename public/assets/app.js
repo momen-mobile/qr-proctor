@@ -29,6 +29,7 @@ const state = {
   qrTimer: null,
   refreshInFlight: false,
   reportRows: [],
+  accounts: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -105,22 +106,61 @@ function showApp() {
   $("appView").hidden = false;
 }
 
-function fillSelect(el, items, valueFn, labelFn, placeholder = null) {
-  const current = el.value;
+function renderSelectOptions(el, options, preferredValue = "") {
+  const current = preferredValue || el.value;
   el.innerHTML = "";
-  if (placeholder !== null) {
+  for (const item of options) {
     const opt = document.createElement("option");
-    opt.value = "";
-    opt.textContent = placeholder;
+    opt.value = item.value;
+    opt.textContent = item.label;
     el.appendChild(opt);
+  }
+  if (current && options.some((o) => o.value === current)) {
+    el.value = current;
+  } else if (options.length > 0) {
+    el.selectedIndex = 0;
+  }
+}
+
+function attachSelectSearch(el) {
+  if (!el || el.dataset.searchAttached === "1") return;
+  el.dataset.searchAttached = "1";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.className = "select-search";
+  input.placeholder = "ابحث في القائمة...";
+  input.setAttribute("aria-label", "بحث في القائمة");
+  el.parentNode.insertBefore(input, el);
+  el._searchInput = input;
+
+  input.addEventListener("input", () => {
+    const all = el._allOptions || [];
+    const q = input.value.trim().toLowerCase();
+    const prev = el.value;
+    const filtered = q
+      ? all.filter((o) => o.value === "" || o.label.toLowerCase().includes(q))
+      : all;
+    renderSelectOptions(el, filtered, prev);
+    if (el.value !== prev) {
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+}
+
+function fillSelect(el, items, valueFn, labelFn, placeholder = null) {
+  if (!el) return;
+  attachSelectSearch(el);
+  const current = el.value;
+  const options = [];
+  if (placeholder !== null) {
+    options.push({ value: "", label: placeholder });
   }
   for (const item of items || []) {
-    const opt = document.createElement("option");
-    opt.value = String(valueFn(item));
-    opt.textContent = labelFn(item);
-    el.appendChild(opt);
+    options.push({ value: String(valueFn(item)), label: String(labelFn(item)) });
   }
-  if (current && [...el.options].some((o) => o.value === current)) el.value = current;
+  el._allOptions = options;
+  if (el._searchInput) el._searchInput.value = "";
+  renderSelectOptions(el, options, current);
 }
 
 function optionHtml(items, valueFn, labelFn) {
@@ -158,7 +198,7 @@ async function enterApp() {
   });
   await loadLookups();
   if (isAdmin) {
-    await Promise.all([loadReplacements(), loadBatches()]);
+    await Promise.all([loadReplacements(), loadBatches(), loadAccounts()]);
   } else {
     await loadReplacements();
   }
@@ -327,6 +367,11 @@ function bindEvents() {
   $("downloadReportBtn").addEventListener("click", () => downloadReport().catch((err) => toast(err.message, "error")));
   $("reportBuilding").addEventListener("change", () => populateReportRooms());
   $("reloadBatchesBtn").addEventListener("click", () => loadBatches().catch((err) => toast(err.message, "error")));
+  $("reloadAccountsBtn").addEventListener("click", () => loadAccounts().catch((err) => toast(err.message, "error")));
+  $("printAccountsBtn").addEventListener("click", () => printAccounts());
+  $("accountsBuilding").addEventListener("change", () => renderAccounts());
+  $("accountsSession").addEventListener("change", () => renderAccounts());
+  $("accountsSearch").addEventListener("input", () => renderAccounts());
 
   $("importForm").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -406,6 +451,8 @@ async function loadLookups() {
   fillSelect($("reportSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "كل الجلسات");
   fillSelect($("reportBuilding"), data.buildings, (b) => b.id, (b) => b.name, "كل المباني");
   fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "كل السينيورز");
+  fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "كل المباني والهيد");
+  fillSelect($("accountsSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "كل الجلسات");
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
     .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
@@ -864,6 +911,194 @@ async function loadBatches() {
       </div>`,
     )
     .join("");
+}
+
+async function loadAccounts() {
+  if (!$("accountsContent")) return;
+  const data = await api("/api/accounts");
+  state.accounts = data;
+  renderAccounts();
+}
+
+function getFilteredAccountBuildings() {
+  const data = state.accounts;
+  if (!data) return [];
+  const buildingFilter = Number($("accountsBuilding").value) || 0;
+  const sessionFilter = Number($("accountsSession").value) || 0;
+  const query = ($("accountsSearch").value || "").trim().toLowerCase();
+  const defaultPass = data.default_senior_password || "Senior@2026";
+
+  const controlByBuilding = new Map();
+  for (const cr of data.control_rooms || []) {
+    if (!controlByBuilding.has(cr.building_id)) controlByBuilding.set(cr.building_id, []);
+    controlByBuilding.get(cr.building_id).push(cr);
+  }
+
+  const seniorByNorm = new Map();
+  for (const s of data.seniors || []) {
+    seniorByNorm.set(s.normalized_name, s);
+  }
+
+  const byBuilding = new Map();
+  for (const b of data.buildings || []) {
+    if (buildingFilter && b.id !== buildingFilter) continue;
+    const headNorm = String(b.head_of_building_name || "").replace(/\s+/g, " ").trim().toLowerCase();
+    const headSenior = seniorByNorm.get(headNorm) || null;
+    byBuilding.set(b.id, {
+      building_id: b.id,
+      building_name: b.name,
+      head_name: b.head_of_building_name || "—",
+      head_username: headSenior?.username || "—",
+      head_mobile: headSenior?.mobile_normalized || "—",
+      default_password: defaultPass,
+      control_rooms: controlByBuilding.get(b.id) || [],
+      seniorsMap: new Map(),
+    });
+  }
+
+  for (const a of data.assignments || []) {
+    if (buildingFilter && a.building_id !== buildingFilter) continue;
+    if (sessionFilter && a.session_id !== sessionFilter) continue;
+    const bGroup = byBuilding.get(a.building_id);
+    if (!bGroup) continue;
+    if (!bGroup.seniorsMap.has(a.senior_id)) {
+      const headNorm = String(bGroup.head_name || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const isHead = Boolean(a.is_head_of_building) || a.normalized_name === headNorm;
+      bGroup.seniorsMap.set(a.senior_id, {
+        senior_id: a.senior_id,
+        full_name: a.senior_name,
+        username: a.username,
+        password: defaultPass,
+        mobile: a.mobile_normalized || "—",
+        is_head: isHead,
+        rooms: [],
+      });
+    }
+    const seniorEntry = bGroup.seniorsMap.get(a.senior_id);
+    const roomLabel = `${a.room_number}${a.room_category === "CONTROL_ROOM" ? " (كنترول)" : ""} — ${a.session_code}`;
+    if (!seniorEntry.rooms.some((r) => r.label === roomLabel)) {
+      seniorEntry.rooms.push({ label: roomLabel, category: a.room_category });
+    }
+  }
+
+  const result = [];
+  for (const b of byBuilding.values()) {
+    let seniors = [...b.seniorsMap.values()];
+    if (query) {
+      const bMatches =
+        b.building_name.toLowerCase().includes(query) ||
+        b.head_name.toLowerCase().includes(query) ||
+        b.head_username.toLowerCase().includes(query);
+      if (!bMatches) {
+        seniors = seniors.filter(
+          (s) =>
+            s.full_name.toLowerCase().includes(query) ||
+            s.username.toLowerCase().includes(query) ||
+            s.rooms.some((r) => r.label.toLowerCase().includes(query)),
+        );
+      }
+      if (!bMatches && seniors.length === 0) continue;
+    }
+    result.push({ ...b, seniors });
+  }
+  return result;
+}
+
+function renderAccounts() {
+  const container = $("accountsContent");
+  if (!container) return;
+  const groups = getFilteredAccountBuildings();
+  if (!groups.length) {
+    container.innerHTML = `<div class="card"><div class="empty">لا توجد حسابات مطابقة للبحث</div></div>`;
+    return;
+  }
+  container.innerHTML = groups
+    .map((g) => {
+      const ctrlText = g.control_rooms.length
+        ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" · ")
+        : "لا توجد غرفة كنترول مسجلة";
+      const rowsHtml = g.seniors.length
+        ? g.seniors
+            .map(
+              (s) => `
+            <tr>
+              <td><strong>${escapeHtml(s.full_name)}</strong> ${s.is_head ? `<span class="badge ok">Head</span>` : `<span class="badge">Senior</span>`}</td>
+              <td class="mono">${escapeHtml(s.username)}</td>
+              <td class="mono">${escapeHtml(s.password)}</td>
+              <td class="mono">${escapeHtml(s.mobile)}</td>
+              <td>${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ")}</td>
+            </tr>`,
+            )
+            .join("")
+        : `<tr><td colspan="5"><div class="empty">لا يوجد سينيورز في هذه الجلسة لهذا المبنى</div></td></tr>`;
+      return `
+        <div class="card account-card">
+          <div class="room-head" style="margin-bottom:12px">
+            <div>
+              <h3 style="margin:0">${escapeHtml(g.building_name)}</h3>
+              <div class="meta">
+                الهيد: <strong>${escapeHtml(g.head_name)}</strong>
+                · يوزر الهيد: <span class="mono">${escapeHtml(g.head_username)}</span>
+                · باسورد: <span class="mono">${escapeHtml(g.default_password)}</span>
+              </div>
+              <div class="notice" style="margin-top:4px">حضور الكنترول للهيد: <strong>${escapeHtml(ctrlText)}</strong></div>
+            </div>
+            <span class="badge ok">${g.seniors.length} سينيور</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>القاعات والكنترول</th></tr></thead>
+              <tbody>${rowsHtml}</tbody>
+            </table>
+          </div>
+        </div>`;
+    })
+    .join("");
+}
+
+function printAccounts() {
+  const groups = getFilteredAccountBuildings();
+  if (!groups.length) return toast("لا توجد بيانات للطباعة", "error");
+  const w = window.open("", "_blank", "width=900,height=750");
+  if (!w) return toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+  const sections = groups
+    .map((g) => {
+      const ctrlText = g.control_rooms.length
+        ? g.control_rooms.map((c) => c.room_number).join("، ")
+        : "—";
+      const rows = g.seniors
+        .map(
+          (s) => `<tr>
+            <td>${escapeHtml(s.full_name)} ${s.is_head ? "(Head)" : ""}</td>
+            <td style="font-family:monospace">${escapeHtml(s.username)}</td>
+            <td style="font-family:monospace">${escapeHtml(s.password)}</td>
+            <td style="font-family:monospace">${escapeHtml(s.mobile)}</td>
+            <td>${s.rooms.map((r) => escapeHtml(r.label)).join(" | ")}</td>
+          </tr>`,
+        )
+        .join("");
+      return `<div class="section">
+        <h2>${escapeHtml(g.building_name)}</h2>
+        <p><strong>الهيد:</strong> ${escapeHtml(g.head_name)} | <strong>اليوزر:</strong> <code>${escapeHtml(g.head_username)}</code> | <strong>الباسورد:</strong> <code>${escapeHtml(g.default_password)}</code></p>
+        <p><strong>غرف الكنترول مع الهيد:</strong> ${escapeHtml(ctrlText)}</p>
+        <table>
+          <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>القاعات والكنترول</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>`;
+    })
+    .join("");
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حسابات الهيد والسينيورز</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;padding:24px;color:#111}
+    h1{margin:0 0 16px;font-size:20px}h2{margin:0 0 6px;font-size:17px;color:#0f766e}
+    p{margin:4px 0 10px;font-size:13px}.section{border:1px solid #cbd5e1;border-radius:10px;padding:16px;margin-bottom:18px;page-break-inside:avoid}
+    table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right}
+    th{background:#f1f5f9}</style></head><body>
+    <h1>كشف حسابات الهيد والسينيورز وغرف الكنترول — EST</h1>
+    ${sections}</body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 250);
 }
 
 window.addEventListener("beforeunload", stopQrTimer);

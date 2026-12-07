@@ -15,10 +15,10 @@
     "node": ">=18"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4",
-    "xlsx": "^0.18.5"
+    "@neondatabase/serverless": "^0.10.4"
   },
   "devDependencies": {
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "xlsx": "^0.18.5"
   }
 }

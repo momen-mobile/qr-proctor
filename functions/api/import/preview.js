@@ -1,26 +1,21 @@
 import { getSql, jsonResponse } from "../../../lib/db.mjs";
-import { errorResponse, requireUser } from "../../../lib/http.mjs";
+import { errorResponse, readJson, requireUser } from "../../../lib/http.mjs";
 import { parseAndValidateExcel } from "../../../lib/excel_importer.mjs";
-
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
 
 export async function onRequestPost({ request, env }) {
   try {
     const sql = getSql(env);
     const user = await requireUser(request, sql, { csrf: true, roles: ["ADMIN"] });
 
-    const form = await request.formData();
-    const file = form.get("file");
-    if (!file || typeof file === "string") return jsonResponse({ error: "Excel file is required" }, 400);
-    if (file.size > MAX_FILE_BYTES) return jsonResponse({ error: "File is larger than 8 MB" }, 413);
-
-    const filename = String(file.name || "import.xlsx");
+    const body = await readJson(request);
+    const filename = String(body.filename || "import.xlsx");
     if (!/\.xlsx?$/i.test(filename)) return jsonResponse({ error: "Only .xls/.xlsx files are supported" }, 400);
+    const sheets = Array.isArray(body.sheets) ? body.sheets : [];
+    if (!sheets.length) return jsonResponse({ error: "Excel sheets payload is required" }, 400);
 
-    const arrayBuffer = await file.arrayBuffer();
-    const examName = String(form.get("exam_name") || "EST December 2026 Examination");
-    const examCode = String(form.get("exam_code") || "EST-DEC-2026");
-    const preview = parseAndValidateExcel(arrayBuffer, filename, { examName, examCode });
+    const examName = String(body.exam_name || "EST December 2026 Examination");
+    const examCode = String(body.exam_code || "EST-DEC-2026");
+    const preview = parseAndValidateExcel(sheets, filename, { examName, examCode });
 
     const batchRows = await sql`
       INSERT INTO import_batches (

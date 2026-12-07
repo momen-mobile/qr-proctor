@@ -331,13 +331,41 @@ function bindEvents() {
     event.preventDefault();
     const file = $("importFile").files[0];
     if (!file) return;
-    const form = new FormData();
-    form.append("file", file);
-    form.append("exam_code", $("importExamCode").value.trim() || "EST-DEC-2026");
+    if (file.size > 8 * 1024 * 1024) {
+      toast("حجم الملف أكبر من 8 MB", "error");
+      return;
+    }
     const button = event.target.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      const preview = await api("/api/import/preview", { method: "POST", body: form });
+      if (typeof XLSX === "undefined") {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "/assets/xlsx.mini.min.js";
+          s.onload = resolve;
+          s.onerror = () => reject(new Error("تعذر تحميل مكتبة قراءة Excel"));
+          document.head.appendChild(s);
+        });
+      }
+      const buffer = await file.arrayBuffer();
+      const wb = XLSX.read(buffer, { type: "array" });
+      const sheets = wb.SheetNames.map((name) => {
+        const ws = wb.Sheets[name];
+        return {
+          name,
+          rows: XLSX.utils.sheet_to_json(ws, { header: 1, defval: "" }),
+          merges: ws["!merges"] || [],
+        };
+      });
+      const preview = await api("/api/import/preview", {
+        method: "POST",
+        body: {
+          filename: file.name,
+          exam_code: $("importExamCode").value.trim() || "EST-DEC-2026",
+          exam_name: "EST December 2026 Examination",
+          sheets,
+        },
+      });
       $("importPreview").textContent =
         `تمت المعاينة: ${preview.summary.total_rows} صف، صالح ${preview.summary.valid_rows}، ` +
         `تحذيرات ${preview.summary.warning_rows}، أخطاء ${preview.summary.error_rows}.`;

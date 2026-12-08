@@ -200,7 +200,7 @@ async function enterApp() {
     el.hidden = !isAdmin;
   });
   await loadLookups();
-  await loadBoard().catch((err) => toast(err.message, "error"));
+  await loadBoard();
   if (isAdmin) {
     await Promise.all([loadReplacements(), loadBatches(), loadAccounts()]);
   } else {
@@ -257,12 +257,12 @@ function bindEvents() {
   });
 
   $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
-  $("boardRefreshBtn").addEventListener("click", () => loadBoard().catch((err) => toast(err.message, "error")));
+  $("boardRefreshBtn").addEventListener("click", () => loadBoard());
   $("boardPrintBtn").addEventListener("click", () => printBoardQr());
   $("boardSession").addEventListener("change", () => {
     $("sessionSelect").value = $("boardSession").value;
     fillRoomSelect($("roomSelect"), $("sessionSelect").value);
-    loadBoard().catch((err) => toast(err.message, "error"));
+    loadBoard();
   });
   $("boardSearch").addEventListener("input", () => {
     state.boardQuery = $("boardSearch").value || "";
@@ -273,6 +273,10 @@ function bindEvents() {
     renderBoard();
   });
   $("boardGrid").addEventListener("click", (event) => {
+    if (event.target.closest("[data-retry]")) {
+      loadBoard();
+      return;
+    }
     const target = event.target.closest("[data-room]");
     if (!target) return;
     openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
@@ -456,7 +460,7 @@ function bindEvents() {
 function activateTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((panel) => panel.classList.toggle("active", panel.id === `panel-${name}`));
-  if (name === "board") loadBoard().catch((err) => toast(err.message, "error"));
+  if (name === "board") loadBoard();
   if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
   if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
 }
@@ -490,6 +494,24 @@ async function loadLookups() {
 function allowedRoomsForSession(sessionId) {
   const rooms = state.lookups?.rooms || [];
   const id = Number(sessionId);
+  // The board already knows every room this user owns (a head's whole building,
+  // a senior's rooms plus the rooms of the proctors who report to him), so the
+  // room picker must offer the same set. Otherwise the board opens a room the
+  // dropdown cannot even list.
+  const board = state.board;
+  if (state.user?.role === "SENIOR" && board && Number(board.session?.id) === id && board.rooms?.length) {
+    const byId = new Map(rooms.map((room) => [room.id, room]));
+    return board.rooms.map(
+      (room) =>
+        byId.get(room.room_id) || {
+          id: room.room_id,
+          building_id: room.building_id,
+          building_name: room.building_name,
+          room_number: room.room_number,
+          floor_label: room.floor_label,
+        },
+    );
+  }
   if (state.user?.role === "SENIOR") {
     const roomIds = new Set(
       (state.lookups?.senior_assignments || [])
@@ -628,10 +650,21 @@ async function loadBoard() {
     $("boardGrid").innerHTML = '<div class="empty">لا توجد جلسات متاحة</div>';
     return;
   }
-  const data = await api(`/api/my-board?session_id=${sessionId}`);
-  state.board = data;
-  fillBoardBuildings();
-  renderBoard();
+  try {
+    const data = await api(`/api/my-board?session_id=${sessionId}`);
+    state.board = data;
+    fillBoardBuildings();
+    renderBoard();
+    syncSeniorRoomOptions();
+  } catch (err) {
+    state.board = null;
+    $("boardScope").textContent = "—";
+    $("boardSummary").innerHTML = "";
+    $("boardGrid").innerHTML = `<div class="board-error">
+      <p>${escapeHtml(err.message || "تعذر تحميل لوحة القاعات")}</p>
+      <button class="btn secondary" type="button" data-retry="1">إعادة المحاولة</button>
+    </div>`;
+  }
 }
 
 function boardChip(label, value, tone = "") {

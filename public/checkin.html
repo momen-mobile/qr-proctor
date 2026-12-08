@@ -31,7 +31,10 @@
             <input id="proctorSearch" type="search" class="search-input" placeholder="ابحث باسمك لتسريع الاختيار...">
           </div>
           <div id="proctorList" class="proctor-list"></div>
-          <button id="submitBtn" class="btn block teal" type="submit">تأكيد الحضور</button>
+          <div class="checkin-submit">
+            <button id="submitBtn" class="btn block teal" type="submit" disabled>تأكيد الحضور</button>
+            <div class="checkin-hint" id="checkinHint">اختر اسمك من القائمة أولًا</div>
+          </div>
         </form>
         <div class="notice" style="margin-top:12px">الرمز صالح لمدة قصيرة. لو ظهرت رسالة انتهاء الصلاحية، امسح الرمز المحدث من الشاشة.</div>
       </div>

@@ -95,6 +95,25 @@ function renderContext(data) {
 
   $("loading").hidden = true;
   $("contextBox").hidden = false;
+  syncSubmitState();
+}
+
+function syncSubmitState() {
+  const selected = document.querySelector('input[name="proctor"]:checked');
+  const btn = $("submitBtn");
+  const hint = $("checkinHint");
+  const anyLeft = Boolean(document.querySelector('input[name="proctor"]:not(:disabled)'));
+  if (!anyLeft) {
+    btn.disabled = true;
+    if (hint) hint.textContent = "كل المراقبين في هذه القاعة سجلوا بالفعل. لو اسمك غير موجود اطلب من السينيور إضافتك.";
+    return;
+  }
+  btn.disabled = !selected;
+  if (hint) hint.textContent = selected ? "" : "اختر اسمك من القائمة أولًا";
+  document.querySelectorAll("#proctorList .proctor-option").forEach((el) => {
+    const input = el.querySelector("input");
+    el.classList.toggle("selected", Boolean(input && input.checked));
+  });
 }
 
 async function submitCheckin(event) {
@@ -137,13 +156,14 @@ async function submitCheckin(event) {
     $("errorBox").textContent = err.message;
     $("errorBox").hidden = false;
   } finally {
-    btn.disabled = false;
     btn.textContent = "تأكيد الحضور";
+    syncSubmitState();
   }
 }
 
 $("checkinForm").addEventListener("submit", submitCheckin);
 $("againBtn").addEventListener("click", () => loadContext());
+$("proctorList").addEventListener("change", syncSubmitState);
 $("proctorSearch").addEventListener("input", () => {
   const q = $("proctorSearch").value.trim().toLowerCase();
   document.querySelectorAll("#proctorList .proctor-option").forEach((el) => {

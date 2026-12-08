@@ -276,3 +276,24 @@ tbody tr:hover { background: #f8fafc; }
 }
 .board-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .board-filters input, .board-filters select { flex: 1 1 200px; min-width: 160px; }
+
+/* ---- Density + error states ---- */
+.table-compact th, .table-compact td { padding: 7px 10px; }
+.table-compact td .notice { margin-top: 2px; font-size: 11px; }
+.board-error {
+  grid-column: 1 / -1; background: var(--bad-bg); border: 1px solid #fecaca;
+  border-radius: var(--radius); padding: 18px; color: var(--bad); text-align: center;
+}
+.board-error p { margin: 0 0 10px; font-weight: 700; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ---- Proctor check-in on a phone ---- */
+.checkin-submit { position: sticky; bottom: 0; padding-top: 10px; background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); }
+.proctor-option { padding: 14px 12px; min-height: 56px; }
+.proctor-option.selected { border-color: var(--teal); background: #ecfdf5; }
+.checkin-hint { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+@media (max-width: 560px) {
+  .checkin-body { padding: 10px; }
+  .checkin-card { padding: 16px; border-radius: 14px; }
+  .proctor-list { max-height: none; }
+}

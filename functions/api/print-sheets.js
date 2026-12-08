@@ -71,12 +71,14 @@ export async function onRequestGet({ request, env }) {
              p.full_name,
              pa.role_in_room AS ptype,
              COALESCE(p.mobile_normalized, p.mobile_raw, '') AS mobile,
-             COALESCE(pa.affiliation_type, p.affiliation_type, '') AS ipep
+             COALESCE(pa.affiliation_type, p.affiliation_type, '') AS ipep,
+             COALESCE(ar.status, 'NOT_REQUESTED') AS attendance_status
       FROM proctor_assignments pa
       JOIN proctors p ON p.id = pa.proctor_id
       JOIN rooms r ON r.id = pa.room_id
       JOIN buildings b ON b.id = pa.building_id
       JOIN examination_sessions es ON es.id = pa.session_id
+      LEFT JOIN attendance_records ar ON ar.session_id = pa.session_id AND ar.proctor_id = pa.proctor_id
       LEFT JOIN senior_proctors sph ON sph.id = b.head_senior_proctor_id
       LEFT JOIN senior_proctors pa_sp ON pa_sp.id = pa.senior_proctor_id
       LEFT JOIN LATERAL (
@@ -138,6 +140,7 @@ export async function onRequestGet({ request, env }) {
         mobile: r.mobile || "",
         ipep: r.ipep || "",
         room: r.room_number || "",
+        attendance_status: r.attendance_status || "NOT_REQUESTED",
       });
     }
 

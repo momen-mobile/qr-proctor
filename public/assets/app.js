@@ -59,7 +59,7 @@ function toast(message, type = "") {
 
 function statusBadge(status) {
   const [label, tone] = STATUS[status] || [status || "—", ""];
-  return `<span class="badge ${tone}">${escapeHtml(label)}</span>`;
+  return `<span class="badge ${tone}">${escapeHtml(t(label))}</span>`;
 }
 
 async function api(path, options = {}) {
@@ -309,12 +309,19 @@ async function enterApp() {
   await loadLookups();
   await loadBoard();
   if (!window._boardAutoPoll) {
-    window._boardAutoPoll = setInterval(() => {
-      const boardActive = document.getElementById("panel-board")?.classList.contains("active");
-      if (boardActive && !document.hidden && state.user) {
+    const syncActivePanel = () => {
+      if (document.hidden || !state.user) return;
+      if (document.getElementById("panel-board")?.classList.contains("active")) {
         loadBoard({ silent: true }).catch(() => {});
+      } else if (document.getElementById("panel-room")?.classList.contains("active") && $("sessionSelect")?.value && $("roomSelect")?.value) {
+        loadRoom().catch(() => {});
+      } else if (document.getElementById("panel-print-sheets")?.classList.contains("active") && state.printSheets) {
+        loadPrintSheets(null, { silent: true }).catch(() => {});
       }
-    }, 20000);
+    };
+    window._boardAutoPoll = setInterval(syncActivePanel, 15000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) syncActivePanel(); });
+    window.addEventListener("focus", syncActivePanel);
   }
   // Heavy tabs (accounts, print-sheets, replacements, import batches) lazy-load on first visit for fast startup.
 }
@@ -797,10 +804,16 @@ function activateTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((panel) => panel.classList.toggle("active", panel.id === `panel-${name}`));
   if (name === "board") loadBoard();
+  if (name === "room" && $("sessionSelect")?.value && $("roomSelect")?.value) {
+    loadRoom().catch(() => {});
+  }
   if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
   if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
   if (name === "accounts" && !state.accounts) loadAccounts().catch((err) => toast(err.message, "error"));
-  if (name === "print-sheets" && !state.printSheets) loadPrintSheets().catch((err) => toast(err.message, "error"));
+  if (name === "print-sheets") {
+    if (!state.printSheets) loadPrintSheets().catch((err) => toast(err.message, "error"));
+    else loadPrintSheets(null, { silent: true }).catch(() => {});
+  }
 }
 
 function formatSessionLabel(s) {
@@ -940,7 +953,7 @@ function renderDashboard() {
   $("roomPanel").hidden = false;
 
   const meta = d.meta || {};
-  $("roomTitle").textContent = `${meta.building_name || "—"} — Room ${meta.room_number || "—"}`;
+  $("roomTitle").textContent = `${meta.building_name || "—"} — ${t("Room")} ${meta.room_number || "—"}`;
   $("roomMeta").textContent =
     `${meta.examination_name || "—"} · ${meta.exam_date || "—"} · ${meta.session_name || "—"} · EST ${meta.est_type || "—"}`;
 
@@ -970,10 +983,10 @@ function renderDashboard() {
   $("statMissing").textContent = stats.missing ?? 0;
 
   $("seniorInfo").textContent = d.senior
-    ? `Assigned Senior: ${d.senior.full_name}${d.senior.mobile_normalized ? ` — ${d.senior.mobile_normalized}` : ""}`
-    : "No Senior assigned to this room.";
+    ? `${t("Assigned Senior:")} ${d.senior.full_name}${d.senior.mobile_normalized ? ` — ${formatPhoneDisplay(d.senior.mobile_normalized)}` : ""}`
+    : t("No Senior assigned to this room.");
 
-  $("rosterNotice").textContent = d.roster?.length ? `${d.roster.length} Proctors` : "No proctors";
+  $("rosterNotice").textContent = d.roster?.length ? `${d.roster.length} ${t("Proctors")}` : t("No proctors");
   renderRoster(d.roster || []);
   renderQr(d.active_qr, isOpen);
 }
@@ -981,7 +994,7 @@ function renderDashboard() {
 function renderRoster(roster) {
   const tbody = $("rosterBody");
   if (!roster.length) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">No proctors in this room</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">${escapeHtml(t("No proctors in this room"))}</div></td></tr>`;
     return;
   }
   const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
@@ -994,22 +1007,22 @@ function renderRoster(roster) {
       const canReplace = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
       const canExcuse = !isExcused && isOpen && isAdmin;
       const stateCell = isExcused
-        ? `<span class="badge warn">Excused</span>${p.replaced_by_name ? `<div class="notice">Replaced by: ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
+        ? `<span class="badge warn">${escapeHtml(t("Excused"))}</span>${p.replaced_by_name ? `<div class="notice">${escapeHtml(t("Replaced by:"))} ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
         : statusBadge(p.attendance_status);
       return `
         <tr class="${isExcused ? "row-excused" : ""}">
-          <td data-label="Name"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
-          <td data-label="Role">${escapeHtml(p.role_in_room || "—")}</td>
-          <td class="mono" dir="ltr" data-label="Mobile">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
-          <td data-label="Status">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td data-label="Request Time">${escapeHtml(fmtTime(p.request_timestamp))}</td>
-          <td data-label="Actions">
+          <td data-label="${escapeHtml(t("Name"))}"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
+          <td data-label="${escapeHtml(t("Role"))}">${escapeHtml(p.role_in_room || "—")}</td>
+          <td class="mono" dir="ltr" data-label="${escapeHtml(t("Mobile"))}">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
+          <td data-label="${escapeHtml(t("Status"))}">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td data-label="${escapeHtml(t("Request Time"))}">${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td data-label="${escapeHtml(t("Actions"))}">
             <div class="actions">
-              ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">Approve</button>
-                <button class="btn small danger" data-action="reject" data-id="${p.record_id}">Reject</button>` : ""}
-              ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">Manual Entry</button>` : ""}
-              ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">Request Replacement</button>` : ""}
-              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">Excuse & Replace</button>` : ""}
+              ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">${escapeHtml(t("Approve"))}</button>
+                <button class="btn small danger" data-action="reject" data-id="${p.record_id}">${escapeHtml(t("Reject"))}</button>` : ""}
+              ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">${escapeHtml(t("Manual Entry"))}</button>` : ""}
+              ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">${escapeHtml(t("Request Replacement"))}</button>` : ""}
+              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">${escapeHtml(t("Excuse & Replace"))}</button>` : ""}
             </div>
           </td>
         </tr>`;
@@ -1289,6 +1302,7 @@ function renderBoard() {
     boardChip("Not Started", totals.not_started, "warn", "NOT_STARTED"),
     boardChip("Assigned", totals.assigned, "", "ASSIGNED"),
     boardChip("Present", totals.approved, "ok", "PRESENT"),
+    boardChip("Absent", totals.absent || 0, "bad", "ABSENT"),
   ].join("");
 
   const allRooms = d.rooms || [];
@@ -1305,6 +1319,7 @@ function renderBoard() {
     if (bf === "NOT_STARTED" && (room.attendance_status === "OPEN" || room.attendance_status === "CLOSED")) return false;
     if (bf === "ASSIGNED" && !(Number(room.assigned) > 0)) return false;
     if (bf === "PRESENT" && !(Number(room.approved) > 0)) return false;
+    if (bf === "ABSENT" && !(Number(room.absent) > 0)) return false;
     if (bf === "PENDING" && !(Number(room.pending) > 0)) return false;
     if (bf === "REJECTED" && !(Number(room.rejected) > 0)) return false;
     if (!query) return true;
@@ -1348,6 +1363,7 @@ function renderBoard() {
             <div class="room-stats">
               <span>${Number(room.assigned) || 0} ${escapeHtml(t("Assigned"))}</span>
               <span class="ok">${Number(room.approved) || 0} ${escapeHtml(t("Present"))}</span>
+              ${Number(room.absent) > 0 ? `<span class="bad">${Number(room.absent)} ${escapeHtml(t("Absent"))}</span>` : ""}
             </div>
             <div class="room-actions">
               <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
@@ -1498,9 +1514,9 @@ function renderQr(qr, isOpen) {
   const qrToken = qr?.token || qr?.token_text || "";
 
   if (!qrToken) {
-    box.innerHTML = `<div class="qr-empty">${
-      isOpen ? "Click Refresh QR to issue a new code" : "Attendance not started yet"
-    }</div>`;
+    box.innerHTML = `<div class="qr-empty">${escapeHtml(
+      isOpen ? t("Click Refresh QR to issue a new code") : t("Attendance not started yet"),
+    )}</div>`;
     linkInput.value = "";
     $("qrCountdown").textContent = "—";
     $("qrIssued").textContent = "—";
@@ -1520,7 +1536,7 @@ function renderQr(qr, isOpen) {
   } else {
     box.innerHTML = `<div class="qr-empty">Unable to load QR generator</div>`;
   }
-  $("qrIssued").textContent = `Issued: ${fmtTime(qr.issued_at)}`;
+  $("qrIssued").textContent = `${t("Issued:")} ${fmtTime(qr.issued_at)}`;
 
   const expires = new Date(qr.expires_at).getTime();
   if (expires - Date.now() > 86400 * 1000) {
@@ -2080,9 +2096,11 @@ async function renameCurrentRound() {
   await loadPrintSheets(cur.id);
 }
 
-async function loadPrintSheets(examinationId = null) {
+async function loadPrintSheets(examinationId = null, opts = {}) {
   if (!$("printSheetsWrapper")) return;
-  $("printSheetsWrapper").innerHTML = loaderHtml("Loading paper register sheets from database...");
+  if (!opts.silent) {
+    $("printSheetsWrapper").innerHTML = loaderHtml("Loading paper register sheets from database...");
+  }
   const ps = ensurePsState();
   const targetId = examinationId || ps.roundId || "";
   const qs = targetId ? `?examination_id=${encodeURIComponent(targetId)}` : "";
@@ -2461,9 +2479,21 @@ function buildPaperRegisterPages(sheets) {
               <td class="col-mobile" dir="ltr" contenteditable="true" data-ps-inline="mobile" data-ps-row="${rowState}" data-orig="${escapeHtml(mob)}">${escapeHtml(mob)}</td>
               <td class="col-ipep" contenteditable="true" data-ps-inline="ipep" data-ps-row="${rowState}" data-orig="${escapeHtml(row.ipep || "")}">${escapeHtml(row.ipep || "")}</td>
               ${roomTd}
-              <td class="col-sig"><div class="sig-line"></div></td>
+              <td class="col-sig">${
+                row.attendance_status === "PRESENT_APPROVED" || row.attendance_status === "MANUALLY_ADDED_APPROVED"
+                  ? `<span class="ps-att-pill present no-print">✓ Present</span>`
+                  : row.attendance_status === "ABSENT"
+                    ? `<span class="ps-att-pill absent no-print">✗ Absent</span>`
+                    : ""
+              }<div class="sig-line"></div></td>
               <td class="col-time">__ : __</td>
-              <td class="col-sig"><div class="sig-line"></div></td>
+              <td class="col-sig">${
+                row.attendance_status === "PRESENT_APPROVED" || row.attendance_status === "MANUALLY_ADDED_APPROVED"
+                  ? `<span class="ps-att-pill present no-print">✓ Present</span>`
+                  : row.attendance_status === "ABSENT"
+                    ? `<span class="ps-att-pill absent no-print">✗ Absent</span>`
+                    : ""
+              }<div class="sig-line"></div></td>
               <td class="col-time td-actions-anchor">
                 <div class="td-time-wrap">
                   <span>__ : __</span>
@@ -2690,7 +2720,11 @@ async function deletePsRow(assignmentId, name) {
 
 window.addEventListener("est:langchange", () => {
   if (state.board) renderBoard();
+  if (state.dashboard) renderDashboard();
   if (state.accounts) renderAccounts();
+  document.querySelectorAll(".sselect-search").forEach((inp) => {
+    inp.placeholder = t("Search list...");
+  });
 });
 window.addEventListener("beforeunload", stopQrTimer);
 document.addEventListener("DOMContentLoaded", init);

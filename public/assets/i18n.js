@@ -55,7 +55,11 @@
     "Close Attendance": "إغلاق الحضور",
     "Attendance QR": "QR الحضور",
     "Attendance not started yet": "لم يتم بدء الحضور بعد",
+    "Click Refresh QR to issue a new code": "اضغط تحديث QR لإصدار رمز جديد",
     "QR Validity": "صلاحية الرمز",
+    "Issued:": "صدر في:",
+    "Expires in": "ينتهي خلال",
+    "Expired — refresh QR": "منتهي الصلاحية — حدّث الكود",
     "Check-in Link": "رابط تسجيل الحضور",
     "Copy Link": "نسخ الرابط",
     "Print QR": "طباعة QR",
@@ -65,6 +69,27 @@
     "Approved": "تم الاعتماد",
     "Pending Approval": "بانتظار الموافقة",
     "Not Checked In / Absent": "لم يسجل / غائب",
+    "Absent": "غائب",
+    "Manual Entry": "إدخال يدوي",
+    "Approve": "اعتماد",
+    "Reject": "رفض",
+    "Request Replacement": "طلب بديل",
+    "Excuse & Replace": "إعفاء واستبدال",
+    "Excused": "معتذر",
+    "Replaced by:": "البديل:",
+    "Assigned Senior:": "السينيور المسؤول:",
+    "No Senior assigned to this room.": "لا يوجد سينيور معيّن لهذه القاعة.",
+    "Proctors": "مراقبين",
+    "No proctors": "لا يوجد مراقبون",
+    "No proctors in this room": "لا يوجد مراقبون في هذه القاعة",
+    "Search list...": "بحث في القائمة...",
+    "Attendance started": "تم بدء الحضور",
+    "QR refreshed": "تم تحديث رمز QR",
+    "Attendance closed": "تم إغلاق الحضور",
+    "Check-in link copied": "تم نسخ رابط الحضور",
+    "Manual attendance recorded": "تم تسجيل الحضور يدوياً",
+    "Manual entry reason (required, min 3 chars):": "سبب الإدخال اليدوي (مطلوب، 3 أحرف على الأقل):",
+    "Close attendance and mark remaining proctors as absent?": "هل تريد إغلاق الحضور وتسجيل الباقين غياباً؟",
     "Proctor Roster": "كشف المراقبين",
     "Name": "الاسم",
     "Role": "الدور",
@@ -209,7 +234,7 @@
     });
 
     // Auto-translate static labels/buttons/headings that don't have dynamic children
-    const selectors = ".tab, .card h2, .card h3, .card .card-sub, .field label, .stat .label, th, button.btn, a.btn, .pill-btn, .auth-card h1, .auth-card .sub, .auth-footer, .checkin-card h1, .checkin-card .sub, .kv .k, .qr-meta .k, .modal-card h2, .modal-card .card-sub, .field-label";
+    const selectors = ".tab, .card h2, .card h3, .card .card-sub, .field label, .stat .label, th, button.btn, a.btn, .pill-btn, .qr-empty, .auth-card h1, .auth-card .sub, .auth-footer, .checkin-card h1, .checkin-card .sub, .kv .k, .qr-meta .k, .modal-card h2, .modal-card .card-sub, .field-label";
     document.querySelectorAll(selectors).forEach((el) => {
       if (el.closest(".ps-dashboard")) {
         // Keep print register sheet strictly English; only translate toolbar buttons

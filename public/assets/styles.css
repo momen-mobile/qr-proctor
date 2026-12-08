@@ -803,6 +803,24 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
 .print-page [contenteditable="true"]:focus {
   background: #eff6ff !important; box-shadow: inset 0 0 0 1.5px #3b82f6;
 }
+.ps-att-pill {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  margin-bottom: 2px;
+}
+.ps-att-pill.present {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+.ps-att-pill.absent {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
 
 .bottom-footer {
   display: flex; justify-content: space-between; align-items: center;

@@ -9,3 +9,7 @@ dist/
 .tmp/
 .DS_Store
 Thumbs.db
+
+# Local proctor register import data (contains personal data - never commit)
+proctor regester/
+*.xlsx

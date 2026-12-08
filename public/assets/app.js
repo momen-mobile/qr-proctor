@@ -432,6 +432,22 @@ function bindEvents() {
   $("accountsSession").addEventListener("change", () => renderAccounts());
   $("accountsSearch").addEventListener("input", () => renderAccounts());
 
+  const accountsContent = $("accountsContent");
+  if (accountsContent) {
+    accountsContent.addEventListener("click", async (event) => {
+      const btn = event.target.closest("[data-copy]");
+      if (!btn) return;
+      try {
+        const payload = JSON.parse(decodeURIComponent(btn.dataset.copy || ""));
+        const text = `مرحبًا ${payload.name}\nاسم المستخدم: ${payload.username}\nكلمة المرور: ${payload.password}\nرابط الدخول: ${payload.link}`;
+        await navigator.clipboard.writeText(text);
+        toast("تم نسخ بيانات الحساب", "ok");
+      } catch {
+        toast("تعذر النسخ", "error");
+      }
+    });
+  }
+
   $("importForm").addEventListener("submit", async (event) => {
     event.preventDefault();
     const file = $("importFile").files[0];
@@ -709,6 +725,21 @@ function waNumber(raw) {
   return null;
 }
 
+function waLink(phone, text) {
+  const n = waNumber(phone);
+  if (!n) return null;
+  return `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+}
+
+function roomQrLink(room) {
+  const token = room?.qr_token || room?.qrToken;
+  return token ? `${location.origin}/qr.html?token=${encodeURIComponent(token)}` : "";
+}
+function roomCheckinLink(room) {
+  const token = room?.qr_token || room?.qrToken;
+  return token ? `${location.origin}/checkin.html?token=${encodeURIComponent(token)}` : "";
+}
+
 function shareTargetsFor(room) {
   const targets = [];
   if (room.senior_name) {
@@ -930,15 +961,16 @@ function renderBoard() {
   if (!d) return;
   const scope = d.scope || {};
   const totals = d.totals || {};
-  $("boardScope").textContent = scope.label
-    ? `${scope.label} — ${scope.room_count} قاعة${scope.building_count ? ` في ${scope.building_count} مبنى` : ""}`
+  const scopeName = scope.label || "";
+  $("boardScope").textContent = scopeName
+    ? `${scopeName} — دوري كامل: ${scope.room_count} قاعة${scope.building_count ? ` في ${scope.building_count} مبنى` : ""}`
     : "—";
-  if (scope.label) $("userRole").textContent = scope.label;
+  if (scopeName) $("userRole").textContent = scopeName;
   $("boardSummary").innerHTML = [
     boardChip("القاعات", totals.rooms),
     boardChip("مفتوحة", totals.open, "ok"),
     boardChip("لم تبدأ", totals.not_started, "warn"),
-    boardChip("مكلفون", totals.assigned),
+    boardChip("المكلفون", totals.assigned),
     boardChip("حاضر", totals.approved, "ok"),
     boardChip("معلّق", totals.pending, "warn"),
     boardChip("مرفوض", totals.rejected, "bad"),
@@ -946,7 +978,7 @@ function renderBoard() {
 
   const allRooms = d.rooms || [];
   if (!allRooms.length) {
-    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات تحت حسابك في هذه الجلسة</div>';
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات ضمن نطاقك في هذه الجلسة</div>';
     return;
   }
   const query = state.boardQuery.trim().toLowerCase();
@@ -963,30 +995,58 @@ function renderBoard() {
     return;
   }
 
-  $("boardGrid").innerHTML = rooms
-    .map((room) => {
-      const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
-      const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
-      const isControl = room.room_category === "CONTROL_ROOM";
-      const action = room.qr_open ? "عرض الكود" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
-      return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="قاعة ${escapeHtml(room.room_number)}">
-        <header>
-          <div class="room-name">${escapeHtml(room.room_number)}</div>
-          <span class="badge ${tone}">${label}</span>
-        </header>
-        <div class="room-sub">${escapeHtml(room.building_name)}${room.floor_label ? ` — ${escapeHtml(room.floor_label)}` : ""}${isControl ? " · غرفة تحكم" : ""}</div>
-        <div class="room-sub">${room.senior_name ? `السينيور: ${escapeHtml(room.senior_name)}` : "بدون سينيور معيّن"}</div>
-        <div class="room-stats">
-          <span>${Number(room.assigned) || 0} مكلّف</span>
-          <span class="ok">${Number(room.approved) || 0} حاضر</span>
-          <span class="warn">${Number(room.pending) || 0} معلّق</span>
-          <span class="bad">${Number(room.rejected) || 0} مرفوض</span>
-        </div>
-        <div class="room-actions">
-          <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
-          ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">إرسال الكود</button>` : ""}
-        </div>
-      </article>`;
+  const groups = new Map();
+  for (const room of rooms) {
+    const key = String(room.building_id);
+    if (!groups.has(key)) groups.set(key, { building_id: room.building_id, building_name: room.building_name, rooms: [] });
+    groups.get(key).rooms.push(room);
+  }
+
+  $("boardGrid").innerHTML = [...groups.values()]
+    .map((g) => {
+      const gTotals = {
+        assigned: g.rooms.reduce((s, r) => s + (Number(r.assigned) || 0), 0),
+        approved: g.rooms.reduce((s, r) => s + (Number(r.approved) || 0), 0),
+        pending: g.rooms.reduce((s, r) => s + (Number(r.pending) || 0), 0),
+        open: g.rooms.filter((r) => r.attendance_status === "OPEN").length,
+      };
+      const cards = g.rooms
+        .map((room) => {
+          const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
+          const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
+          const isControl = room.room_category === "CONTROL_ROOM";
+          const action = room.qr_open ? "عرض QR" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
+          return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="قاعة ${escapeHtml(room.room_number)}">
+            <header>
+              <div class="room-name">${escapeHtml(room.room_number)}</div>
+              <span class="badge ${tone}">${label}</span>
+            </header>
+            <div class="room-sub">${escapeHtml(room.floor_label || "قاعة")}${isControl ? " • غرفة كنترول" : ""}</div>
+            <div class="room-sub">${room.senior_name ? `السينيور: ${escapeHtml(room.senior_name)}` : "بدون سينيور معيّن"}</div>
+            <div class="room-stats">
+              <span>${Number(room.assigned) || 0} مكلّف</span>
+              <span class="ok">${Number(room.approved) || 0} حاضر</span>
+              <span class="warn">${Number(room.pending) || 0} معلّق</span>
+              <span class="bad">${Number(room.rejected) || 0} مرفوض</span>
+            </div>
+            <div class="room-actions">
+              <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
+              ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">إرسال QR</button>` : ""}
+            </div>
+          </article>`;
+        })
+        .join("");
+      return `
+        <section class="building-group">
+          <div class="building-group-head">
+            <div>
+              <h3 class="building-group-title">${escapeHtml(g.building_name)}</h3>
+              <div class="notice">${g.rooms.length} قاعة — ${gTotals.open} مفتوحة — ${gTotals.approved}/${gTotals.assigned} حاضر</div>
+            </div>
+            <span class="badge blue">${g.rooms.length} قاعة</span>
+          </div>
+          <div class="board-cards">${cards}</div>
+        </section>`;
     })
     .join("");
 }
@@ -1389,9 +1449,7 @@ function getFilteredAccountBuildings() {
   }
 
   const seniorByNorm = new Map();
-  for (const s of data.seniors || []) {
-    seniorByNorm.set(s.normalized_name, s);
-  }
+  for (const s of data.seniors || []) seniorByNorm.set(s.normalized_name, s);
 
   const byBuilding = new Map();
   for (const b of data.buildings || []) {
@@ -1403,7 +1461,8 @@ function getFilteredAccountBuildings() {
       building_name: b.name,
       head_name: b.head_of_building_name || "—",
       head_username: headSenior?.username || "—",
-      head_mobile: headSenior?.mobile_normalized || "—",
+      head_mobile: headSenior?.mobile_normalized || "",
+      head_senior_id: headSenior?.senior_id || null,
       default_password: defaultPass,
       control_rooms: controlByBuilding.get(b.id) || [],
       seniorsMap: new Map(),
@@ -1423,39 +1482,63 @@ function getFilteredAccountBuildings() {
         full_name: a.senior_name,
         username: a.username,
         password: defaultPass,
-        mobile: a.mobile_normalized || "—",
+        mobile: a.mobile_normalized || "",
         is_head: isHead,
         rooms: [],
       });
     }
     const seniorEntry = bGroup.seniorsMap.get(a.senior_id);
-    const roomLabel = `${a.room_number}${a.room_category === "CONTROL_ROOM" ? " (كنترول)" : ""} — ${a.session_code}`;
-    if (!seniorEntry.rooms.some((r) => r.label === roomLabel)) {
-      seniorEntry.rooms.push({ label: roomLabel, category: a.room_category });
+    const sessionLabel = a.session_name || a.session_code || "";
+    const roomLabel = `${a.room_number}${a.room_category === "CONTROL_ROOM" ? " (كنترول)" : ""} — ${sessionLabel}`.trim();
+    if (!seniorEntry.rooms.some((r) => r.room_id === a.room_id && r.session_id === a.session_id)) {
+      seniorEntry.rooms.push({
+        room_id: a.room_id, session_id: a.session_id, label: roomLabel,
+        category: a.room_category, room_number: a.room_number,
+        qr_token: a.qr_token || null, attendance_status: a.attendance_status || null,
+        building_name: a.building_name, session_name: sessionLabel, exam_date: a.exam_date,
+      });
+    }
+  }
+
+  for (const b of byBuilding.values()) {
+    if (b.head_senior_id && !b.seniorsMap.has(b.head_senior_id)) {
+      const hs = (data.seniors || []).find((s) => s.senior_id === b.head_senior_id);
+      if (hs) b.seniorsMap.set(hs.senior_id, { senior_id: hs.senior_id, full_name: hs.full_name, username: hs.username, password: defaultPass, mobile: hs.mobile_normalized || "", is_head: true, rooms: [] });
     }
   }
 
   const result = [];
   for (const b of byBuilding.values()) {
-    let seniors = [...b.seniorsMap.values()];
+    let seniors = [...b.seniorsMap.values()].sort((x, y) => (y.is_head === x.is_head ? x.full_name.localeCompare(y.full_name, "ar") : y.is_head ? 1 : -1));
     if (query) {
-      const bMatches =
-        b.building_name.toLowerCase().includes(query) ||
-        b.head_name.toLowerCase().includes(query) ||
-        b.head_username.toLowerCase().includes(query);
+      const bMatches = b.building_name.toLowerCase().includes(query) || b.head_name.toLowerCase().includes(query) || b.head_username.toLowerCase().includes(query);
       if (!bMatches) {
-        seniors = seniors.filter(
-          (s) =>
-            s.full_name.toLowerCase().includes(query) ||
-            s.username.toLowerCase().includes(query) ||
-            s.rooms.some((r) => r.label.toLowerCase().includes(query)),
-        );
+        seniors = seniors.filter((s) => s.full_name.toLowerCase().includes(query) || s.username.toLowerCase().includes(query) || s.rooms.some((r) => r.label.toLowerCase().includes(query)));
       }
       if (!bMatches && seniors.length === 0) continue;
     }
     result.push({ ...b, seniors });
   }
   return result;
+}
+
+function accountShareText(person, buildingName, defaultPass) {
+  const lines = [
+    `مرحبًا ${person.full_name}`,
+    `حسابك على نظام حضور مراقبي EST (${buildingName})`,
+    "",
+    `اسم المستخدم: ${person.username}`,
+    `كلمة المرور: ${person.password || defaultPass}`,
+    `رابط الدخول: ${location.origin}/`,
+  ];
+  const rooms = (person.rooms || []).filter((r) => r.qr_token);
+  if (rooms.length) {
+    lines.push("", "روابط QR للقاعات المسندة لك:");
+    for (const r of rooms) lines.push(`- ${r.label}: ${roomQrLink(r)}`);
+  } else {
+    lines.push("", "ستظهر لك القاعات المسندة لك بعد تسجيل الدخول.");
+  }
+  return lines.join("\n");
 }
 
 function renderAccounts() {
@@ -1469,39 +1552,62 @@ function renderAccounts() {
   container.innerHTML = groups
     .map((g) => {
       const ctrlText = g.control_rooms.length
-        ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" · ")
+        ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" • ")
         : "لا توجد غرفة كنترول مسجلة";
+      const headPhone = g.head_mobile || "";
+      const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, rooms: [] };
+      const headWa = headPhone ? waLink(headPhone, accountShareText(headPerson, g.building_name, g.default_password)) : null;
+
       const rowsHtml = g.seniors.length
         ? g.seniors
-            .map(
-              (s) => `
+            .map((s) => {
+              const wa = waLink(s.mobile, accountShareText(s, g.building_name, g.default_password));
+              const phone = formatPhoneDisplay(s.mobile);
+              const copyPayload = encodeURIComponent(JSON.stringify({ name: s.full_name, username: s.username, password: s.password, link: location.origin + "/" }));
+              return `
             <tr>
-              <td><strong>${escapeHtml(s.full_name)}</strong> ${s.is_head ? `<span class="badge ok">Head</span>` : `<span class="badge">Senior</span>`}</td>
-              <td class="mono">${escapeHtml(s.username)}</td>
-              <td class="mono">${escapeHtml(s.password)}</td>
-              <td class="mono" dir="ltr">${escapeHtml(formatPhoneDisplay(s.mobile))}</td>
-              <td>${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ")}</td>
-            </tr>`,
-            )
+              <td>
+                <div class="person-cell">
+                  <strong>${escapeHtml(s.full_name)}</strong>
+                  <div class="person-badges">${s.is_head ? `<span class="badge ok">Head</span>` : `<span class="badge">Senior</span>`}</div>
+                </div>
+              </td>
+              <td class="mono nowrap" dir="ltr">${escapeHtml(s.username)}</td>
+              <td class="mono nowrap" dir="ltr">${escapeHtml(s.password)}</td>
+              <td class="mono nowrap phone-cell" dir="ltr">${escapeHtml(phone || "—")}</td>
+              <td>
+                <div class="btn-row actions-compact">
+                  ${wa ? `<a class="btn small teal" href="${escapeHtml(wa)}" target="_blank" rel="noopener" title="إرسال الحساب والروابط على واتساب">واتساب</a>` : `<span class="notice">لا يوجد رقم</span>`}
+                  <button class="btn small ghost" type="button" data-copy="${copyPayload}">نسخ</button>
+                </div>
+              </td>
+              <td class="rooms-cell">${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ") || '<span class="notice">—</span>'}</td>
+            </tr>`;
+            })
             .join("")
-        : `<tr><td colspan="5"><div class="empty">لا يوجد سينيورز في هذه الجلسة لهذا المبنى</div></td></tr>`;
+        : `<tr><td colspan="6"><div class="empty">لا يوجد سينيورز في هذا المبنى حسب الفلتر الحالي</div></td></tr>`;
+
       return `
         <div class="card account-card">
-          <div class="room-head" style="margin-bottom:12px">
-            <div>
-              <h3 style="margin:0">${escapeHtml(g.building_name)}</h3>
-              <div class="meta">
-                الهيد: <strong>${escapeHtml(g.head_name)}</strong>
-                · يوزر الهيد: <span class="mono">${escapeHtml(g.head_username)}</span>
-                · باسورد: <span class="mono">${escapeHtml(g.default_password)}</span>
+          <div class="account-head">
+            <div class="account-head-main">
+              <div class="account-building-name">${escapeHtml(g.building_name)}</div>
+              <div class="account-meta">
+                <span class="meta-pill">الهيد: <strong>${escapeHtml(g.head_name)}</strong></span>
+                <span class="meta-pill">يوزر: <span class="mono nowrap" dir="ltr">${escapeHtml(g.head_username)}</span></span>
+                <span class="meta-pill">باسورد: <span class="mono nowrap" dir="ltr">${escapeHtml(g.default_password)}</span></span>
+                ${headPhone ? `<span class="meta-pill">موبايل: <span class="mono nowrap" dir="ltr">${escapeHtml(formatPhoneDisplay(headPhone))}</span></span>` : ""}
               </div>
-              <div class="notice" style="margin-top:4px">حضور الكنترول للهيد: <strong>${escapeHtml(ctrlText)}</strong></div>
+              <div class="notice" style="margin-top:6px">غرفة الكنترول: <strong>${escapeHtml(ctrlText)}</strong></div>
             </div>
-            <span class="badge ok">${g.seniors.length} سينيور</span>
+            <div class="account-head-actions">
+              ${headWa ? `<a class="btn small teal" href="${escapeHtml(headWa)}" target="_blank" rel="noopener">واتساب للهيد</a>` : `<span class="notice">لا يوجد رقم للهيد</span>`}
+              <span class="badge ok">${g.seniors.length} سينيور</span>
+            </div>
           </div>
           <div class="table-wrap">
-            <table>
-              <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>القاعات والكنترول</th></tr></thead>
+            <table class="accounts-table">
+              <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>إرسال سريع</th><th>القاعات</th></tr></thead>
               <tbody>${rowsHtml}</tbody>
             </table>
           </div>

@@ -185,8 +185,9 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .qr-box img, .qr-box canvas, .qr-box svg, .qr-box table { max-width: 100%; max-height: 100%; }
 .qr-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 20px; }
 .countdown { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 20px; }
-.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; direction: ltr; word-break: break-all; }
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; direction: ltr; unicode-bidi: embed; }
+.nowrap, .mono, td[dir="ltr"], th[dir="ltr"] { white-space: nowrap; word-break: keep-all; overflow-wrap: normal; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
 th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { background: #f1f5f9; font-size: 12px; color: #475569; position: sticky; top: 0; }
@@ -383,4 +384,24 @@ table { font-size: 14px; }
 @media (max-width: 640px) {
   #excuseResults { max-height: none; }
   .modal-card { max-height: calc(100vh - 16px); }
+}
+
+
+/* accounts page */
+.accounts-table { min-width: 980px; }
+.account-head { display:flex; justify-content:space-between; gap:14px; align-items:flex-start; margin-bottom:14px; flex-wrap:wrap; }
+.account-head-main { min-width: 0; flex: 1 1 320px; }
+.account-building-name { font-size: 20px; font-weight: 800; color: var(--navy); margin-bottom: 8px; }
+.account-meta { display:flex; flex-wrap:wrap; gap:8px 10px; align-items:center; }
+.meta-pill { background:#f8fafc; border:1px solid var(--line); border-radius:999px; padding:6px 10px; font-size:12px; color:#334155; }
+.account-head-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.person-cell { display:flex; flex-direction:column; gap:4px; }
+.person-badges { display:flex; gap:6px; flex-wrap:wrap; }
+.phone-cell { font-size: 13px; letter-spacing: .2px; }
+.actions-compact { gap:6px; }
+.rooms-cell { min-width: 240px; }
+@media (max-width: 900px) {
+  .accounts-table { min-width: 860px; }
+  .account-head { flex-direction: column; align-items: stretch; }
+  .account-head-actions { justify-content: flex-start; }
 }

@@ -1,4 +1,4 @@
-import { getEnvValue, getSql, jsonResponse } from "../../lib/db.mjs";
+﻿import { getEnvValue, getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, requireUser } from "../../lib/http.mjs";
 
 export async function onRequestGet({ request, env }) {
@@ -26,13 +26,21 @@ export async function onRequestGet({ request, env }) {
              sp.is_head_of_building, sp.mobile_normalized,
              u.username, u.is_active AS user_active,
              es.id AS session_id, es.session_code, es.session_name, es.exam_date::text AS exam_date,
-             r.id AS room_id, r.room_number, r.floor_label, r.room_category
+             r.id AS room_id, r.room_number, r.floor_label, r.room_category,
+             a.status AS attendance_status,
+             q.token_text AS qr_token
       FROM senior_room_assignments sra
       JOIN senior_proctors sp ON sp.id = sra.senior_proctor_id
       JOIN users u ON u.id = sp.user_id
       JOIN rooms r ON r.id = sra.room_id
       JOIN buildings b ON b.id = r.building_id
       JOIN examination_sessions es ON es.id = sra.session_id
+      LEFT JOIN attendance_sessions a ON a.session_id = sra.session_id AND a.room_id = r.id
+      LEFT JOIN LATERAL (
+        SELECT q1.token_text FROM qr_tokens q1
+        WHERE q1.attendance_session_id = a.id AND q1.is_revoked = FALSE AND q1.expires_at > NOW()
+        ORDER BY q1.issued_at DESC LIMIT 1
+      ) q ON TRUE
       WHERE sra.is_active = TRUE AND sp.is_active = TRUE
       ORDER BY b.name ASC, sp.is_head_of_building DESC, sp.full_name ASC, es.exam_date DESC, r.room_number ASC
     `;

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>لوحة المسؤول — EST</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="senior-body">
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo-img" src="/assets/est-logo.png" alt="EST">
+      <div>
+        <h1 id="seniorTitle">لوحة الهيد والسينيور</h1>
+        <small id="seniorBuildings">جارٍ التحميل…</small>
+      </div>
+    </div>
+    <div class="userbox">
+      <span id="seniorRoleBadge" class="role">—</span>
+      <button id="refreshBoardBtn" class="btn secondary small" type="button">تحديث</button>
+    </div>
+  </header>
+
+  <main class="main senior-main">
+    <div id="seniorError" class="alert" hidden></div>
+
+    <div id="seniorContent" hidden>
+      <div class="card">
+        <div class="toolbar">
+          <div>
+            <h2 id="personHeading" style="margin:0">—</h2>
+            <p class="card-sub" id="personSub" style="margin:4px 0 0">كل القاعات والأشخاص المسؤول عنهم</p>
+          </div>
+          <div class="btn-row">
+            <select id="seniorSessionSelect" aria-label="الجلسة"></select>
+          </div>
+        </div>
+        <div class="board-summary" id="seniorSummary" style="margin-top:14px"></div>
+      </div>
+
+      <div class="card senior-filter-card">
+        <div class="senior-filters">
+          <input id="seniorSearch" class="search-input" type="search" placeholder="ابحث بالاسم أو رقم الموبايل أو القاعة أو الدور..." aria-label="بحث">
+          <div class="filter-pills" id="statusFilterPills">
+            <button type="button" class="pill-btn active" data-filter="ALL">الكل</button>
+            <button type="button" class="pill-btn" data-filter="NOT_CHECKED_IN">لم يسجل</button>
+            <button type="button" class="pill-btn" data-filter="PENDING_APPROVAL">بانتظار</button>
+            <button type="button" class="pill-btn" data-filter="APPROVED">معتمد</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="seniorRoomsList" class="senior-rooms-list">
+        <div class="empty">جارٍ تحميل القاعات…</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="/assets/senior.js" defer></script>
+</body>
+</html>

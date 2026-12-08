@@ -14,9 +14,11 @@ import {
 import {
   consumeQrScan,
   issueDynamicQrToken,
+  issueSeniorBoardToken,
   signQrPayload,
   validateQrToken,
   verifyQrSignature,
+  verifySeniorBoardToken,
 } from "../lib/security.mjs";
 import {
   buildReportPayload,
@@ -231,6 +233,18 @@ test("Excel export produces a valid xlsx byte stream", () => {
   assert.ok(bytes.length > 500);
   assert.equal(bytes[0], 0x50);
   assert.equal(bytes[1], 0x4b);
+});
+
+test("senior board tokens are signed, verifiable and reject tampering", async () => {
+  const token = await issueSeniorBoardToken(42, ENV, 3600);
+  const ok = await verifySeniorBoardToken(token, ENV);
+  assert.equal(ok.valid, true);
+  assert.equal(ok.seniorProctorId, 42);
+
+  const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+  const bad = await verifySeniorBoardToken(tampered, ENV);
+  assert.equal(bad.valid, false);
+  assert.equal(bad.errorCode, "INVALID_BOARD_TOKEN");
 });
 
 test("all EdgeOne function modules load and export a request handler", async () => {

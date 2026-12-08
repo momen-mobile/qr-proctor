@@ -38,6 +38,7 @@
     </div>
   </main>
   <script src="/assets/qrcode.min.js"></script>
+  <script src="/assets/branded-qr.js"></script>
   <script>
     (function () {
       const token = new URLSearchParams(location.search).get("token") || "";
@@ -54,13 +55,17 @@
           $("qrNote").textContent = "اطلب من الإدارة إرسال رابط جديد.";
           return;
         }
-        $("qrHolder").innerHTML = "";
-        new QRCode($("qrHolder"), {
-          text: checkinLink(),
-          width: 360,
-          height: 360,
-          correctLevel: QRCode.CorrectLevel.M,
-        });
+        if (typeof window.renderBrandedQr === "function") {
+          window.renderBrandedQr($("qrHolder"), checkinLink(), 340);
+        } else {
+          $("qrHolder").innerHTML = "";
+          new QRCode($("qrHolder"), {
+            text: checkinLink(),
+            width: 360,
+            height: 360,
+            correctLevel: QRCode.CorrectLevel.H,
+          });
+        }
       }
 
       async function loadContext() {

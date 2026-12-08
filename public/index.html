@@ -31,7 +31,7 @@
   <div id="appView" class="app-shell" hidden>
     <header class="topbar">
       <div class="brand">
-        <div class="logo">EST</div>
+        <img class="logo-img" src="/assets/est-logo.png" alt="EST">
         <div>
           <h1>Smart Proctor Attendance</h1>
           <small>EdgeOne Pages · Neon PostgreSQL</small>
@@ -51,6 +51,7 @@
       <button class="tab" type="button" data-tab="replacements">البدلاء</button>
       <button class="tab" type="button" data-tab="reports" data-admin="true">التقارير</button>
       <button class="tab" type="button" data-tab="accounts" data-admin="true">حسابات السينيور والهيد</button>
+      <button class="tab" type="button" data-tab="print-sheets" data-admin="true">طباعة الشيتات الورقية</button>
       <button class="tab" type="button" data-tab="import" data-admin="true">استيراد Excel</button>
     </nav>
 
@@ -309,6 +310,37 @@
         <div id="accountsContent"><div class="empty">جاري تحميل الحسابات...</div></div>
       </section>
 
+      <section class="panel" id="panel-print-sheets">
+        <div class="card no-print">
+          <div class="toolbar">
+            <div>
+              <h2 style="margin:0">طباعة الشيتات الورقية مع QR السينيور</h2>
+              <p class="card-sub" style="margin:4px 0 0">كل البيانات متزامنة 100% من قاعدة البيانات. يظهر كود QR (وبداخله لوجو EST) في أعلى يسار كل صفحة ليفتح السينيور كشفه مباشرة بدون يوزر أو باسورد.</p>
+            </div>
+            <div class="btn-row">
+              <button id="printSheetsReloadBtn" class="btn secondary small" type="button">تحديث من الداتا بيز</button>
+              <button id="printCurrentSheetBtn" class="btn teal" type="button">🖨️ طباعة الشيت الحالي</button>
+              <button id="printCenterSheetsBtn" class="btn" type="button">🖨️ طباعة المركز بالكامل</button>
+            </div>
+          </div>
+          <div class="grid three" style="margin-top:14px">
+            <div class="field">
+              <label for="psBuilding">المركز / المبنى</label>
+              <select id="psBuilding"></select>
+            </div>
+            <div class="field">
+              <label for="psSession">الجلسة</label>
+              <select id="psSession"></select>
+            </div>
+            <div class="field">
+              <label for="psSheet">الشيت / الدور</label>
+              <select id="psSheet"></select>
+            </div>
+          </div>
+        </div>
+        <div id="printSheetsWrapper" class="ps-wrapper"><div class="empty">اختر المركز والشيت للمعاينة والطباعة...</div></div>
+      </section>
+
       <section class="panel" id="panel-import">
         <div class="card">
           <h2>استيراد ملف Excel</h2>
@@ -370,9 +402,29 @@
     </div>
   </div>
 
+  <div id="seniorQrModal" class="modal" hidden>
+    <div class="modal-card senior-qr-modal-card">
+      <h2 id="seniorQrTitle">كود ورابط المسؤول</h2>
+      <p class="card-sub" id="seniorQrSub">يفتح بدون اسم مستخدم أو كلمة مرور ويعرض كل المسؤول عنهم</p>
+      <div id="seniorQrBox" class="senior-qr-box"></div>
+      <div class="field" style="margin-top:12px">
+        <label for="seniorQrLinkInput">الرابط المباشر (بدون تسجيل دخول)</label>
+        <input id="seniorQrLinkInput" class="mono" type="text" readonly dir="ltr">
+      </div>
+      <div class="btn-row" style="margin-top:12px;justify-content:center">
+        <button id="seniorQrCopyBtn" class="btn teal" type="button">نسخ اللينك</button>
+        <a id="seniorQrOpenLink" class="btn secondary" href="#" target="_blank" rel="noopener">فتح الصفحة</a>
+        <a id="seniorQrWaLink" class="btn ghost" href="#" target="_blank" rel="noopener" hidden>إرسال واتساب</a>
+        <button id="seniorQrDownloadBtn" class="btn ghost" type="button">تحميل صورة QR</button>
+        <button id="seniorQrCloseBtn" class="btn secondary" type="button">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="/assets/qrcode.min.js" defer></script>
+  <script src="/assets/branded-qr.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </body>
 </html>

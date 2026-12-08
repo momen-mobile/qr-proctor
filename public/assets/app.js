@@ -203,7 +203,7 @@ async function enterApp() {
   await loadLookups();
   await loadBoard();
   if (isAdmin) {
-    await Promise.all([loadReplacements(), loadBatches(), loadAccounts()]);
+    await Promise.all([loadReplacements(), loadBatches(), loadAccounts(), loadPrintSheets()]);
   } else {
     await loadReplacements();
   }
@@ -432,19 +432,76 @@ function bindEvents() {
   $("accountsSession").addEventListener("change", () => renderAccounts());
   $("accountsSearch").addEventListener("input", () => renderAccounts());
 
+  if ($("printSheetsReloadBtn")) {
+    $("printSheetsReloadBtn").addEventListener("click", () => loadPrintSheets().catch((err) => toast(err.message, "error")));
+    $("psBuilding").addEventListener("change", () => populatePrintSheetOptions(true));
+    $("psSession").addEventListener("change", () => populatePrintSheetOptions(true));
+    $("psSheet").addEventListener("change", () => renderPrintSheetsPreview());
+    $("printCurrentSheetBtn").addEventListener("click", () => triggerPaperPrint("SHEET"));
+    $("printCenterSheetsBtn").addEventListener("click", () => triggerPaperPrint("CENTER"));
+  }
+
   const accountsContent = $("accountsContent");
   if (accountsContent) {
     accountsContent.addEventListener("click", async (event) => {
+      const qrBtn = event.target.closest("[data-senior-qr]");
+      if (qrBtn) {
+        try {
+          const payload = JSON.parse(decodeURIComponent(qrBtn.dataset.seniorQr || ""));
+          openSeniorQrModal(payload);
+        } catch {
+          toast("تعذر فتح الكود", "error");
+        }
+        return;
+      }
+      const copyLinkBtn = event.target.closest("[data-copy-link]");
+      if (copyLinkBtn) {
+        try {
+          const url = decodeURIComponent(copyLinkBtn.dataset.copyLink || "");
+          await navigator.clipboard.writeText(url);
+          toast("تم نسخ الرابط المباشر", "ok");
+        } catch {
+          toast("تعذر نسخ الرابط", "error");
+        }
+        return;
+      }
       const btn = event.target.closest("[data-copy]");
       if (!btn) return;
       try {
         const payload = JSON.parse(decodeURIComponent(btn.dataset.copy || ""));
-        const text = `مرحبًا ${payload.name}\nاسم المستخدم: ${payload.username}\nكلمة المرور: ${payload.password}\nرابط الدخول: ${payload.link}`;
-        await navigator.clipboard.writeText(text);
-        toast("تم نسخ بيانات الحساب", "ok");
+        const lines = [`مرحبًا ${payload.name}`];
+        if (payload.board_link) {
+          lines.push(`رابط لوحتك المباشر (بدون يوزر أو باسورد): ${payload.board_link}`);
+        }
+        lines.push(`اسم المستخدم: ${payload.username}`, `كلمة المرور: ${payload.password}`, `رابط الدخول: ${payload.link}`);
+        await navigator.clipboard.writeText(lines.join("\n"));
+        toast("تم نسخ الرابط وبيانات الحساب", "ok");
       } catch {
         toast("تعذر النسخ", "error");
       }
+    });
+  }
+
+  if ($("seniorQrModal")) {
+    $("seniorQrCloseBtn").addEventListener("click", () => { $("seniorQrModal").hidden = true; });
+    $("seniorQrModal").addEventListener("click", (e) => { if (e.target.id === "seniorQrModal") $("seniorQrModal").hidden = true; });
+    $("seniorQrCopyBtn").addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText($("seniorQrLinkInput").value);
+        toast("تم نسخ الرابط المباشر", "ok");
+      } catch {
+        toast("تعذر نسخ الرابط", "error");
+      }
+    });
+    $("seniorQrDownloadBtn").addEventListener("click", () => {
+      const box = $("seniorQrBox");
+      const img = box.querySelector("img") || box.querySelector("canvas");
+      if (!img) return;
+      const href = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
+      const a = document.createElement("a");
+      a.href = href;
+      a.download = `${($("seniorQrTitle").textContent || "senior-qr").replace(/\s+/g, "-")}.png`;
+      a.click();
     });
   }
 
@@ -1463,6 +1520,7 @@ function getFilteredAccountBuildings() {
       head_username: headSenior?.username || "—",
       head_mobile: headSenior?.mobile_normalized || "",
       head_senior_id: headSenior?.senior_id || null,
+      head_board_token: headSenior?.board_token || null,
       default_password: defaultPass,
       control_rooms: controlByBuilding.get(b.id) || [],
       seniorsMap: new Map(),
@@ -1483,6 +1541,7 @@ function getFilteredAccountBuildings() {
         username: a.username,
         password: defaultPass,
         mobile: a.mobile_normalized || "",
+        board_token: a.board_token || null,
         is_head: isHead,
         rooms: [],
       });
@@ -1503,7 +1562,7 @@ function getFilteredAccountBuildings() {
   for (const b of byBuilding.values()) {
     if (b.head_senior_id && !b.seniorsMap.has(b.head_senior_id)) {
       const hs = (data.seniors || []).find((s) => s.senior_id === b.head_senior_id);
-      if (hs) b.seniorsMap.set(hs.senior_id, { senior_id: hs.senior_id, full_name: hs.full_name, username: hs.username, password: defaultPass, mobile: hs.mobile_normalized || "", is_head: true, rooms: [] });
+      if (hs) b.seniorsMap.set(hs.senior_id, { senior_id: hs.senior_id, full_name: hs.full_name, username: hs.username, password: defaultPass, mobile: hs.mobile_normalized || "", board_token: hs.board_token || null, is_head: true, rooms: [] });
     }
   }
 
@@ -1522,21 +1581,66 @@ function getFilteredAccountBuildings() {
   return result;
 }
 
+function seniorBoardLink(boardToken) {
+  if (!boardToken) return "";
+  return `${location.origin}/senior.html?token=${encodeURIComponent(boardToken)}`;
+}
+
+function openSeniorQrModal(payload) {
+  const modal = $("seniorQrModal");
+  if (!modal) return;
+  $("seniorQrTitle").textContent = `${payload.name || "المسؤول"} (${payload.is_head ? "Head" : "Senior"})`;
+  $("seniorQrSub").textContent = `${payload.building_name || ""} — يفتح بدون اسم مستخدم أو كلمة مرور ويعرض كل المسؤول عنهم`;
+  $("seniorQrLinkInput").value = payload.board_link || "";
+  $("seniorQrOpenLink").href = payload.board_link || "#";
+  const waBtn = $("seniorQrWaLink");
+  if (payload.wa_url) {
+    waBtn.href = payload.wa_url;
+    waBtn.hidden = false;
+  } else {
+    waBtn.hidden = true;
+  }
+  const box = $("seniorQrBox");
+  box.innerHTML = "";
+  if (payload.board_link && typeof window.renderBrandedQr === "function") {
+    window.renderBrandedQr(box, payload.board_link, 240);
+  } else if (payload.board_link && typeof QRCode !== "undefined") {
+    new QRCode(box, {
+      text: payload.board_link,
+      width: 240,
+      height: 240,
+      correctLevel: QRCode.CorrectLevel.H,
+    });
+  } else {
+    box.innerHTML = '<div class="empty">تعذر توليد الكود</div>';
+  }
+  modal.hidden = false;
+}
+
 function accountShareText(person, buildingName, defaultPass) {
+  const boardUrl = seniorBoardLink(person.board_token);
   const lines = [
     `مرحبًا ${person.full_name}`,
-    `حسابك على نظام حضور مراقبي EST (${buildingName})`,
+    `لوحة المتابعة الخاصة بك في EST (${buildingName})`,
+  ];
+  if (boardUrl) {
+    lines.push(
+      "",
+      `افتح الرابط ده مباشرة (بدون يوزر أو باسورد) عشان تشوف كل الناس والمسؤولين عنهم:`,
+      boardUrl,
+    );
+  }
+  lines.push(
     "",
+    `أو بيانات الدخول الكاملة:`,
     `اسم المستخدم: ${person.username}`,
     `كلمة المرور: ${person.password || defaultPass}`,
-    `رابط الدخول: ${location.origin}/`,
-  ];
+    `رابط النظام: ${location.origin}/`,
+  );
   const rooms = (person.rooms || []).filter((r) => r.qr_token);
   if (rooms.length) {
     lines.push("", "روابط QR للقاعات المسندة لك:");
     for (const r of rooms) lines.push(`- ${r.label}: ${roomQrLink(r)}`);
-  } else {
-    lines.push("", "ستظهر لك القاعات المسندة لك بعد تسجيل الدخول.");
   }
   return lines.join("\n");
 }
@@ -1555,15 +1659,23 @@ function renderAccounts() {
         ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" • ")
         : "لا توجد غرفة كنترول مسجلة";
       const headPhone = g.head_mobile || "";
-      const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, rooms: [] };
+      const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, board_token: g.head_board_token, rooms: [] };
+      const headBoardLink = seniorBoardLink(headPerson.board_token || g.head_board_token);
       const headWa = headPhone ? waLink(headPhone, accountShareText(headPerson, g.building_name, g.default_password)) : null;
+      const headQrPayload = headBoardLink
+        ? encodeURIComponent(JSON.stringify({ name: g.head_name, is_head: true, building_name: g.building_name, board_link: headBoardLink, wa_url: headWa }))
+        : "";
 
       const rowsHtml = g.seniors.length
         ? g.seniors
             .map((s) => {
+              const boardLink = seniorBoardLink(s.board_token);
               const wa = waLink(s.mobile, accountShareText(s, g.building_name, g.default_password));
               const phone = formatPhoneDisplay(s.mobile);
-              const copyPayload = encodeURIComponent(JSON.stringify({ name: s.full_name, username: s.username, password: s.password, link: location.origin + "/" }));
+              const copyPayload = encodeURIComponent(JSON.stringify({ name: s.full_name, username: s.username, password: s.password, link: location.origin + "/", board_link: boardLink }));
+              const qrPayload = boardLink
+                ? encodeURIComponent(JSON.stringify({ name: s.full_name, is_head: s.is_head, building_name: g.building_name, board_link: boardLink, wa_url: wa }))
+                : "";
               return `
             <tr>
               <td>
@@ -1577,8 +1689,10 @@ function renderAccounts() {
               <td class="mono nowrap phone-cell" dir="ltr">${escapeHtml(phone || "—")}</td>
               <td>
                 <div class="btn-row actions-compact">
-                  ${wa ? `<a class="btn small teal" href="${escapeHtml(wa)}" target="_blank" rel="noopener" title="إرسال الحساب والروابط على واتساب">واتساب</a>` : `<span class="notice">لا يوجد رقم</span>`}
-                  <button class="btn small ghost" type="button" data-copy="${copyPayload}">نسخ</button>
+                  ${qrPayload ? `<button class="btn small" type="button" data-senior-qr="${qrPayload}" title="عرض QR واللينك المباشر بدون تسجيل دخول">QR واللينك</button>` : ""}
+                  ${boardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(boardLink)}" title="نسخ الرابط المباشر">نسخ اللينك</button>` : ""}
+                  ${wa ? `<a class="btn small teal" href="${escapeHtml(wa)}" target="_blank" rel="noopener" title="إرسال الرابط المباشر على واتساب">واتساب</a>` : `<span class="notice">لا يوجد رقم</span>`}
+                  <button class="btn small secondary" type="button" data-copy="${copyPayload}" title="نسخ كل البيانات">نسخ</button>
                 </div>
               </td>
               <td class="rooms-cell">${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ") || '<span class="notice">—</span>'}</td>
@@ -1601,6 +1715,8 @@ function renderAccounts() {
               <div class="notice" style="margin-top:6px">غرفة الكنترول: <strong>${escapeHtml(ctrlText)}</strong></div>
             </div>
             <div class="account-head-actions">
+              ${headQrPayload ? `<button class="btn small" type="button" data-senior-qr="${headQrPayload}">QR واللينك للهيد</button>` : ""}
+              ${headBoardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(headBoardLink)}">نسخ اللينك</button>` : ""}
               ${headWa ? `<a class="btn small teal" href="${escapeHtml(headWa)}" target="_blank" rel="noopener">واتساب للهيد</a>` : `<span class="notice">لا يوجد رقم للهيد</span>`}
               <span class="badge ok">${g.seniors.length} سينيور</span>
             </div>
@@ -1659,6 +1775,205 @@ function printAccounts() {
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 250);
+}
+
+async function loadPrintSheets() {
+  if (!$("printSheetsWrapper")) return;
+  const data = await api("/api/print-sheets");
+  state.printSheets = data;
+  const bSel = $("psBuilding");
+  const sSel = $("psSession");
+  const prevB = bSel.value;
+  const prevS = sSel.value;
+
+  bSel.innerHTML = (data.buildings || [])
+    .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`)
+    .join("");
+  if (prevB && [...bSel.options].some((o) => o.value === prevB)) bSel.value = prevB;
+
+  sSel.innerHTML = `<option value="0">كل الجلسات</option>` + (data.sessions || [])
+    .map((s) => `<option value="${s.id}">${escapeHtml(s.session_name)} (${escapeHtml(s.exam_date)})</option>`)
+    .join("");
+  if (prevS && [...sSel.options].some((o) => o.value === prevS)) sSel.value = prevS;
+
+  populatePrintSheetOptions(true);
+}
+
+function getFilteredPrintSheets(mode = "SHEET") {
+  const data = state.printSheets;
+  if (!data) return [];
+  const bId = Number($("psBuilding")?.value || 0);
+  const sId = Number($("psSession")?.value || 0);
+  const sheetKey = $("psSheet")?.value || "";
+  let list = (data.sheets || []).filter((s) => (!bId || s.building_id === bId) && (!sId || s.session_id === sId));
+  if (mode === "SHEET" && sheetKey) {
+    list = list.filter((s) => s.key === sheetKey);
+  }
+  return list;
+}
+
+function populatePrintSheetOptions(renderAfter = false) {
+  const sSel = $("psSheet");
+  if (!sSel || !state.printSheets) return;
+  const bId = Number($("psBuilding")?.value || 0);
+  const sessId = Number($("psSession")?.value || 0);
+  const matching = (state.printSheets.sheets || []).filter(
+    (s) => (!bId || s.building_id === bId) && (!sessId || s.session_id === sessId),
+  );
+  const prev = sSel.value;
+  sSel.innerHTML = matching.length
+    ? matching.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.sheet_name)} — ${escapeHtml(s.session_code)} (${s.rows.length})</option>`).join("")
+    : `<option value="">لا توجد شيتات</option>`;
+  if (prev && matching.some((s) => s.key === prev)) sSel.value = prev;
+  if (renderAfter) renderPrintSheetsPreview();
+}
+
+function computeRoomSpans(rowsSlice) {
+  const spans = new Array(rowsSlice.length).fill(1);
+  let i = 0;
+  while (i < rowsSlice.length) {
+    const rm = (rowsSlice[i].room || "").trim();
+    if (!rm) {
+      spans[i] = 1;
+      i++;
+      continue;
+    }
+    let j = i + 1;
+    while (j < rowsSlice.length && (rowsSlice[j].room || "").trim() === rm) j++;
+    const count = j - i;
+    spans[i] = count;
+    for (let k = i + 1; k < j; k++) spans[k] = 0;
+    i = j;
+  }
+  return spans;
+}
+
+function buildPaperRegisterPages(sheets) {
+  const ROWS_PER_PAGE = 15;
+  const qrTargets = [];
+  let htmlOut = "";
+
+  for (const sheet of sheets) {
+    const rows = sheet.rows || [];
+    const totalPages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
+    const boardUrl = sheet.board_token
+      ? `${location.origin}/senior.html?token=${encodeURIComponent(sheet.board_token)}&session_id=${sheet.session_id}&sheet=${encodeURIComponent(sheet.sheet_name)}`
+      : "";
+
+    for (let pIdx = 0; pIdx < totalPages; pIdx++) {
+      const start = pIdx * ROWS_PER_PAGE;
+      const slice = rows.slice(start, start + ROWS_PER_PAGE);
+      const spans = computeRoomSpans(slice);
+      const pageNum = pIdx + 1;
+      const qrId = `ps-qr-${sheet.building_id}-${sheet.session_id}-${pIdx}-${qrTargets.length}`;
+      if (boardUrl) qrTargets.push({ id: qrId, url: boardUrl });
+
+      const tbodyHtml = slice
+        .map((row, idx) => {
+          const absIdx = start + idx + 1;
+          const rowCls = idx % 2 === 0 ? "odd-row" : "even-row";
+          const mob = formatPhoneDisplay(row.mobile || "");
+          const span = spans[idx];
+          const roomTd = span > 0 ? `<td class="col-room" rowspan="${span}">${escapeHtml(row.room || "")}</td>` : "";
+          return `
+            <tr class="${rowCls}">
+              <td class="col-no">${absIdx}</td>
+              <td class="col-name">${escapeHtml(row.name)}</td>
+              <td class="col-type">${escapeHtml(row.ptype)}</td>
+              <td class="col-mobile" dir="ltr">${escapeHtml(mob)}</td>
+              <td class="col-ipep">${escapeHtml(row.ipep || "")}</td>
+              ${roomTd}
+              <td class="col-sig"><div class="sig-line"></div></td>
+              <td class="col-time">__ : __</td>
+              <td class="col-sig"><div class="sig-line"></div></td>
+              <td class="col-time">__ : __</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const pageSub = totalPages > 1 ? `<div class="meta-line">(Page ${pageNum} of ${totalPages})</div>` : "";
+      const assnBadge = sheet.is_assn ? `<span class="assn-badge">ASSN</span>` : "";
+
+      htmlOut += `
+        <div class="print-page">
+          <div>
+            <div class="top-header">
+              <div class="logo-box">
+                ${boardUrl ? `<div id="${qrId}" class="print-qr-slot" title="امسح الكود لفتح كشف السينيور مباشرة"></div>` : `<img src="/assets/est-logo.png" alt="EST Logo" />`}
+                <div class="print-qr-caption">
+                  <strong>${escapeHtml(sheet.senior_name || "Senior")}</strong>
+                  <span>Scan for Attendance</span>
+                </div>
+              </div>
+              <div class="title-box">
+                <div class="main-title">PROCTOR ATTENDANCE &amp; ASSIGNMENT REGISTER ${assnBadge}</div>
+                <div class="center-subtitle">Center: <strong>${escapeHtml(sheet.building_name)}</strong></div>
+              </div>
+              <div class="meta-box">
+                <div class="meta-line">Date: <strong>${escapeHtml(sheet.exam_date)}</strong></div>
+                <div class="meta-line">EST Type: <strong>${escapeHtml(sheet.est_type)}</strong></div>
+                <div class="meta-line">Sheet: <strong>${escapeHtml(sheet.sheet_name)}</strong></div>
+                ${pageSub}
+              </div>
+            </div>
+            <div class="header-divider"></div>
+            <table class="register-table">
+              <thead>
+                <tr>
+                  <th class="col-no">NO.</th>
+                  <th class="col-name">NAME</th>
+                  <th class="col-type">PROCTOR<br>TYPE</th>
+                  <th class="col-mobile">MOBILE</th>
+                  <th class="col-ipep">IP/EP</th>
+                  <th class="col-room">ROOM</th>
+                  <th class="col-sig">ARRIVAL SIGNATURE</th>
+                  <th class="col-time">TIME</th>
+                  <th class="col-sig">DEPARTURE SIGNATURE</th>
+                  <th class="col-time">TIME</th>
+                </tr>
+              </thead>
+              <tbody>${tbodyHtml}</tbody>
+            </table>
+          </div>
+          <div class="bottom-footer">
+            <div class="head-building">Head of Building: <strong>${escapeHtml(sheet.head_name || "—")}</strong></div>
+            <div class="page-counter">Page: <strong>${pageNum}</strong> of <strong>${totalPages}</strong></div>
+          </div>
+        </div>
+      `;
+    }
+  }
+
+  return { htmlOut, qrTargets };
+}
+
+function renderPrintSheetsPreview(mode = "SHEET") {
+  const wrapper = $("printSheetsWrapper");
+  if (!wrapper) return;
+  const sheets = getFilteredPrintSheets(mode);
+  if (!sheets.length) {
+    wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات مطابقة للاختيار الحالي</div></div>`;
+    return;
+  }
+  const { htmlOut, qrTargets } = buildPaperRegisterPages(sheets);
+  wrapper.innerHTML = `<div class="pages-wrapper">${htmlOut}</div>`;
+  for (const t of qrTargets) {
+    const el = document.getElementById(t.id);
+    if (el && typeof window.renderBrandedQr === "function") {
+      window.renderBrandedQr(el, t.url, 68);
+    }
+  }
+}
+
+function triggerPaperPrint(mode) {
+  renderPrintSheetsPreview(mode);
+  setTimeout(() => {
+    window.print();
+    if (mode === "CENTER") {
+      setTimeout(() => renderPrintSheetsPreview("SHEET"), 300);
+    }
+  }, 200);
 }
 
 window.addEventListener("beforeunload", stopQrTimer);

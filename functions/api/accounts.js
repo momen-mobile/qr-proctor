@@ -1,5 +1,6 @@
-﻿import { getEnvValue, getSql, jsonResponse } from "../../lib/db.mjs";
+import { getEnvValue, getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, requireUser } from "../../lib/http.mjs";
+import { issueSeniorBoardToken } from "../../lib/security.mjs";
 
 export async function onRequestGet({ request, env }) {
   try {
@@ -54,12 +55,27 @@ export async function onRequestGet({ request, env }) {
       ORDER BY sp.full_name ASC
     `;
 
+    const tokenEntries = await Promise.all(
+      allSeniors.map(async (s) => [s.senior_id, await issueSeniorBoardToken(s.senior_id, env)]),
+    );
+    const boardTokenBySeniorId = new Map(tokenEntries);
+
+    const seniorsWithTokens = allSeniors.map((s) => ({
+      ...s,
+      board_token: boardTokenBySeniorId.get(s.senior_id) || null,
+    }));
+
+    const assignmentsWithTokens = assignments.map((a) => ({
+      ...a,
+      board_token: boardTokenBySeniorId.get(a.senior_id) || null,
+    }));
+
     return jsonResponse({
       default_senior_password: getEnvValue(env, "EST_DEFAULT_SENIOR_PASS", "Senior@2026"),
       buildings,
       control_rooms: controlRooms,
-      assignments,
-      seniors: allSeniors,
+      assignments: assignmentsWithTokens,
+      seniors: seniorsWithTokens,
     });
   } catch (err) {
     return errorResponse(err);

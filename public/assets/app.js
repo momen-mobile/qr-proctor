@@ -26,6 +26,8 @@ const state = {
   lookups: null,
   dashboard: null,
   board: null,
+  boardQuery: "",
+  boardBuildingId: "",
   currentQr: null,
   qrTimer: null,
   refreshInFlight: false,
@@ -261,6 +263,14 @@ function bindEvents() {
     $("sessionSelect").value = $("boardSession").value;
     fillRoomSelect($("roomSelect"), $("sessionSelect").value);
     loadBoard().catch((err) => toast(err.message, "error"));
+  });
+  $("boardSearch").addEventListener("input", () => {
+    state.boardQuery = $("boardSearch").value || "";
+    renderBoard();
+  });
+  $("boardBuilding").addEventListener("change", () => {
+    state.boardBuildingId = $("boardBuilding").value || "";
+    renderBoard();
   });
   $("boardGrid").addEventListener("click", (event) => {
     const target = event.target.closest("[data-room]");
@@ -620,11 +630,29 @@ async function loadBoard() {
   }
   const data = await api(`/api/my-board?session_id=${sessionId}`);
   state.board = data;
+  fillBoardBuildings();
   renderBoard();
 }
 
 function boardChip(label, value, tone = "") {
   return `<span class="stat-chip ${tone}">${escapeHtml(label)}<strong>${Number(value) || 0}</strong></span>`;
+}
+
+function fillBoardBuildings() {
+  const select = $("boardBuilding");
+  if (!select) return;
+  const seen = new Map();
+  for (const room of state.board?.rooms || []) {
+    if (!seen.has(room.building_id)) seen.set(room.building_id, room.building_name);
+  }
+  const current = state.boardBuildingId;
+  select.innerHTML = '<option value="">كل المباني</option>' +
+    [...seen.entries()]
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ar"))
+      .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`)
+      .join("");
+  select.value = seen.has(Number(current)) || current === "" ? String(current) : "";
+  state.boardBuildingId = select.value;
 }
 
 function renderBoard() {
@@ -646,9 +674,22 @@ function renderBoard() {
     boardChip("مرفوض", totals.rejected, "bad"),
   ].join("");
 
-  const rooms = d.rooms || [];
-  if (!rooms.length) {
+  const allRooms = d.rooms || [];
+  if (!allRooms.length) {
     $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات تحت حسابك في هذه الجلسة</div>';
+    return;
+  }
+  const query = state.boardQuery.trim().toLowerCase();
+  const buildingId = state.boardBuildingId;
+  const rooms = allRooms.filter((room) => {
+    if (buildingId && String(room.building_id) !== String(buildingId)) return false;
+    if (!query) return true;
+    return [room.room_number, room.floor_label, room.senior_name, room.building_name]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query));
+  });
+  if (!rooms.length) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات مطابقة للبحث</div>';
     return;
   }
 

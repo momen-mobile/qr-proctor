@@ -61,9 +61,11 @@ function readSheetPeople(file) {
 async function main() {
   const args = process.argv.slice(2);
   const apply = args.includes("--apply");
-  const folder = args.find((arg) => !arg.startsWith("--"));
+  const fallbackIndex = args.indexOf("--fallback");
+  const fallbackRaw = fallbackIndex === -1 ? null : args[fallbackIndex + 1];
+  const folder = args.find((arg, index) => !arg.startsWith("--") && index !== fallbackIndex + 1);
   if (!folder) {
-    console.error("Usage: node scripts/backfill-senior-mobiles.mjs <folder-with-xlsx> [--apply]");
+    console.error("Usage: node scripts/backfill-senior-mobiles.mjs <folder-with-xlsx> [--apply] [--fallback <mobile>]");
     process.exitCode = 1;
     return;
   }
@@ -101,30 +103,58 @@ async function main() {
     ORDER BY full_name ASC
   `;
 
-  const plan = [];
-  const already = [];
-  const unmatched = [];
+  const buildings = await getSql({})`
+    SELECT id, name, head_of_building_name, head_of_building_mobile
+    FROM buildings
+    WHERE is_active = TRUE
+    ORDER BY name ASC
+  `;
+
+  const seniorPlan = [];
+  const seniorAlready = [];
+  const seniorUnmatched = [];
   for (const senior of seniors) {
     const hit = byName.get(normaliseName(senior.full_name));
     const stored = String(senior.mobile_normalized || "").replace(/\D/g, "");
     if (stored) {
-      already.push(senior);
+      seniorAlready.push(senior);
       continue;
     }
-    if (hit) plan.push({ senior, mobile: hit.mobile, file: hit.file });
-    else unmatched.push(senior);
+    if (hit) seniorPlan.push({ row: senior, mobile: hit.mobile, file: hit.file });
+    else seniorUnmatched.push(senior);
+  }
+
+  const buildingPlan = [];
+  const buildingAlready = [];
+  const buildingUnmatched = [];
+  for (const building of buildings) {
+    const stored = String(building.head_of_building_mobile || "").replace(/\D/g, "");
+    if (stored) {
+      buildingAlready.push(building);
+      continue;
+    }
+    const hit = byName.get(normaliseName(building.head_of_building_name));
+    if (hit) buildingPlan.push({ row: building, mobile: hit.mobile, file: hit.file });
+    else buildingUnmatched.push(building);
   }
 
   console.log(`sheets read: ${files.length}`);
-  console.log(`seniors in the database: ${seniors.length} | already have a number: ${already.length}`);
-  console.log(`can be filled from the sheets: ${plan.length}`);
-  for (const item of plan) {
-    console.log(`  ${item.senior.full_name}  ->  ${mask(item.mobile)}  (${item.file})`);
+  console.log(`seniors in the database: ${seniors.length} | already have a number: ${seniorAlready.length}`);
+  console.log(`senior numbers found in the sheets: ${seniorPlan.length}`);
+  for (const item of seniorPlan) console.log(`  ${item.row.full_name}  ->  ${mask(item.mobile)}  (${item.file})`);
+  if (seniorUnmatched.length) {
+    console.log(`\nseniors with no number in the sheets (${seniorUnmatched.length}):`);
+    for (const row of seniorUnmatched) console.log(`  ${row.full_name}`);
   }
-  if (unmatched.length) {
-    console.log(`\nno number found in the sheets (${unmatched.length}):`);
-    for (const senior of unmatched) console.log(`  ${senior.full_name}`);
+
+  console.log(`\nbuildings in the database: ${buildings.length} | already have a head number: ${buildingAlready.length}`);
+  console.log(`head numbers found in the sheets: ${buildingPlan.length}`);
+  for (const item of buildingPlan) console.log(`  ${item.row.name} / ${item.row.head_of_building_name}  ->  ${mask(item.mobile)}  (${item.file})`);
+  if (buildingUnmatched.length) {
+    console.log(`\nbuildings with no head number in the sheets (${buildingUnmatched.length}):`);
+    for (const row of buildingUnmatched) console.log(`  ${row.name} / ${row.head_of_building_name || "(no head name)"}`);
   }
+
   if (conflicts.length) {
     console.log(`\ntwo different numbers in the sheets, skipped (${conflicts.length}):`);
     for (const conflict of conflicts) {
@@ -132,22 +162,70 @@ async function main() {
     }
   }
 
+  const fallback = normaliseMobile(fallbackRaw);
+  if (fallbackRaw && !fallback) {
+    console.error(`\n--fallback ${fallbackRaw} is not an Egyptian mobile number. Nothing written.`);
+    process.exitCode = 1;
+    return;
+  }
+  if (fallback) {
+    console.log(`\nfallback for everyone still empty: ${mask(fallback)}`);
+    console.log(`  seniors that would get the fallback: ${seniorUnmatched.length}`);
+    console.log(`  buildings that would get the fallback: ${buildingUnmatched.length}`);
+  }
+
   if (!apply) {
-    console.log("\nDRY RUN: nothing written. Re-run with --apply to fill the numbers above.");
+    console.log("\nDRY RUN: nothing written. Re-run with --apply (and --fallback <mobile>) to fill the numbers above.");
     return;
   }
 
-  let updated = 0;
-  for (const item of plan) {
+  const counts = { seniorReal: 0, seniorFallback: 0, buildingReal: 0, buildingFallback: 0 };
+
+  for (const item of seniorPlan) {
     const rows = await getSql({})`
       UPDATE senior_proctors
       SET mobile_normalized = ${item.mobile}
-      WHERE id = ${item.senior.id} AND COALESCE(mobile_normalized, '') = ''
+      WHERE id = ${item.row.id} AND COALESCE(mobile_normalized, '') = ''
       RETURNING id
     `;
-    if (rows.length > 0) updated += 1;
+    counts.seniorReal += rows.length;
   }
-  console.log(`\nfilled ${updated} senior number(s). Nothing else was touched.`);
+
+  for (const item of buildingPlan) {
+    const rows = await getSql({})`
+      UPDATE buildings
+      SET head_of_building_mobile = ${item.mobile}
+      WHERE id = ${item.row.id} AND COALESCE(head_of_building_mobile, '') = ''
+      RETURNING id
+    `;
+    counts.buildingReal += rows.length;
+  }
+
+  if (fallback) {
+    for (const row of seniorUnmatched) {
+      const rows = await getSql({})`
+        UPDATE senior_proctors
+        SET mobile_normalized = ${fallback}
+        WHERE id = ${row.id} AND COALESCE(mobile_normalized, '') = ''
+        RETURNING id
+      `;
+      counts.seniorFallback += rows.length;
+    }
+    for (const row of buildingUnmatched) {
+      const rows = await getSql({})`
+        UPDATE buildings
+        SET head_of_building_mobile = ${fallback}
+        WHERE id = ${row.id} AND COALESCE(head_of_building_mobile, '') = ''
+        RETURNING id
+      `;
+      counts.buildingFallback += rows.length;
+    }
+  }
+
+  console.log("\nWRITTEN");
+  console.log(`  senior_proctors: ${counts.seniorReal} real number(s), ${counts.seniorFallback} fallback number(s)`);
+  console.log(`  buildings: ${counts.buildingReal} real head number(s), ${counts.buildingFallback} fallback head number(s)`);
+  console.log("  no other column and no other row was touched.");
 }
 
 main().catch((err) => {

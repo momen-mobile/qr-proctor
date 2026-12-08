@@ -674,6 +674,22 @@ function renderRoster(roster) {
     .join("");
 }
 
+// Numbers are stored as 01xxxxxxxxx and dialled as 20xxxxxxxxxx, but a person
+// reads them as +20 122 526 7658. Show the readable form everywhere on screen.
+function formatPhoneDisplay(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  const international = digits.length === 12 && digits.startsWith("20")
+    ? digits
+    : digits.length === 11 && digits.startsWith("0")
+      ? `20${digits.slice(1)}`
+      : digits;
+  if (international.length === 12 && international.startsWith("20")) {
+    return `+20 ${international.slice(2, 5)} ${international.slice(5, 8)} ${international.slice(8)}`;
+  }
+  return String(raw);
+}
+
 function waNumber(raw) {
   let digits = String(raw || "").replace(/\D/g, "");
   if (!digits) return null;
@@ -731,7 +747,7 @@ function openShare(roomId) {
         .map(
           (target, index) => `<button class="share-target" type="button" data-target="${index}" ${target.phone ? "" : "disabled"}>
             <strong>${escapeHtml(target.name)}</strong>
-            <span>${escapeHtml(target.role)}${target.phone ? ` — ${escapeHtml(target.phone)}` : ""}</span>
+            <span>${escapeHtml(target.role)}${target.phone ? ` — <span dir="ltr">${escapeHtml(formatPhoneDisplay(target.phone))}</span>` : ""}</span>
             ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا. اطلب من مكتب الإدارة يضيفه، وبعدها ابعتله الكود.</span>'}
           </button>`,
         )
@@ -1365,7 +1381,7 @@ function renderAccounts() {
               <td><strong>${escapeHtml(s.full_name)}</strong> ${s.is_head ? `<span class="badge ok">Head</span>` : `<span class="badge">Senior</span>`}</td>
               <td class="mono">${escapeHtml(s.username)}</td>
               <td class="mono">${escapeHtml(s.password)}</td>
-              <td class="mono">${escapeHtml(s.mobile)}</td>
+              <td class="mono" dir="ltr">${escapeHtml(formatPhoneDisplay(s.mobile))}</td>
               <td>${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ")}</td>
             </tr>`,
             )
@@ -1412,7 +1428,7 @@ function printAccounts() {
             <td>${escapeHtml(s.full_name)} ${s.is_head ? "(Head)" : ""}</td>
             <td style="font-family:monospace">${escapeHtml(s.username)}</td>
             <td style="font-family:monospace">${escapeHtml(s.password)}</td>
-            <td style="font-family:monospace">${escapeHtml(s.mobile)}</td>
+            <td style="font-family:monospace" dir="ltr">${escapeHtml(formatPhoneDisplay(s.mobile))}</td>
             <td>${s.rooms.map((r) => escapeHtml(r.label)).join(" | ")}</td>
           </tr>`,
         )

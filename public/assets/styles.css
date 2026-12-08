@@ -21,7 +21,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; min-height: 100%; }
+html, body { margin: 0; min-height: 100%; max-width: 100%; overflow-x: hidden; }
 body {
   font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
   background: var(--bg);
@@ -456,10 +456,16 @@ table { font-size: 14px; }
 }
 .senior-qr-box img, .senior-qr-box canvas { width: 100%; height: 100%; }
 
-.senior-main { max-width: 1120px; }
+.senior-main { max-width: 1120px; width: 100%; margin: 0 auto; overflow-x: hidden; }
+.senior-body #seniorSummary {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+}
+.senior-body .toolbar > div,
+.senior-body .btn-row,
+.senior-body select { max-width: 100%; min-width: 0; }
 .senior-filter-card { padding: 14px 18px; }
 .senior-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
-.senior-filters .search-input { flex: 1 1 280px; margin-bottom: 0; }
+.senior-filters .search-input { flex: 1 1 220px; min-width: 0; margin-bottom: 0; }
 .filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
 .pill-btn {
   border: 1px solid var(--line); background: #f8fafc; color: #334155;
@@ -486,7 +492,7 @@ table { font-size: 14px; }
   transition: background .15s ease, border-color .15s ease;
 }
 .senior-person-row:hover { background: #fff; border-color: #cbd5e1; }
-.senior-person-info { display: flex; flex-direction: column; gap: 4px; min-width: 200px; flex: 1; }
+.senior-person-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
 .senior-person-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; }
 .senior-person-meta { font-size: 13px; color: var(--muted); }
 .senior-person-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -495,9 +501,14 @@ table { font-size: 14px; }
 .badge.info { background: #e0f2fe; color: #0369a1; }
 
 @media (max-width: 640px) {
-  .senior-room-card { padding: 14px; }
+  .senior-body #seniorSummary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .senior-body .toolbar { flex-direction: column; align-items: stretch; }
+  .senior-body select { width: 100%; }
+  .senior-room-card { padding: 14px; overflow-wrap: anywhere; }
   .senior-person-row { flex-direction: column; align-items: stretch; }
+  .senior-person-info { flex: 1 1 auto; width: 100%; }
   .senior-person-actions { justify-content: flex-start; }
+  .senior-person-actions .btn { flex: 1 1 auto; }
 }
 
 /* ---- EST Logo & Branded QR (EST Logo centered inside QR) ---- */

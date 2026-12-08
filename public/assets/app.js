@@ -286,6 +286,13 @@ function bindEvents() {
     state.boardBuildingId = $("boardBuilding").value || "";
     renderBoard();
   });
+  $("boardSummary").addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-board-filter]");
+    if (!chip) return;
+    const key = chip.dataset.boardFilter || "ALL";
+    state.boardFilter = state.boardFilter === key && key !== "ALL" ? "ALL" : key;
+    renderBoard();
+  });
   $("boardGrid").addEventListener("click", (event) => {
     if (event.target.closest("[data-retry]")) {
       loadBoard();
@@ -640,24 +647,32 @@ function activateTab(name) {
   if (name === "print-sheets" && !state.printSheets) loadPrintSheets().catch((err) => toast(err.message, "error"));
 }
 
+function formatSessionLabel(s) {
+  if (!s) return "—";
+  const clean = String(s.session_name || s.session_code || "")
+    .replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "")
+    .trim();
+  return s.exam_date ? `${s.exam_date} — ${clean}` : clean;
+}
+
 async function loadLookups() {
   const data = await api("/api/lookups");
   state.lookups = data;
 
-  fillSelect($("sessionSelect"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
-  fillSelect($("boardSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("sessionSelect"), data.sessions, (s) => s.id, formatSessionLabel);
+  fillSelect($("boardSession"), data.sessions, (s) => s.id, formatSessionLabel);
   fillSelect($("roomSelect"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`);
-  fillSelect($("reassignSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("reassignSession"), data.sessions, (s) => s.id, formatSessionLabel);
   fillSelect($("reassignProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.employee_id ? ` (${p.employee_id})` : ""}`);
   fillSelect($("reassignRoom"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`);
-  fillSelect($("replacementSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("replacementSession"), data.sessions, (s) => s.id, formatSessionLabel);
   fillSelect($("replacementRoom"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`);
   fillSelect($("replacementProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.mobile_normalized ? ` — ${p.mobile_normalized}` : ""}`);
-  fillSelect($("reportSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "All Sessions");
+  fillSelect($("reportSession"), data.sessions, (s) => s.id, formatSessionLabel, "All Sessions");
   fillSelect($("reportBuilding"), data.buildings, (b) => b.id, (b) => b.name, "All Buildings");
   fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "All Seniors");
   fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "All Buildings & Heads");
-  fillSelect($("accountsSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "All Sessions");
+  fillSelect($("accountsSession"), data.sessions, (s) => s.id, formatSessionLabel, "All Sessions");
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
     .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
@@ -1066,8 +1081,9 @@ async function loadBoard(options = {}) {
   }
 }
 
-function boardChip(label, value, tone = "") {
-  return `<span class="stat-chip ${tone}">${escapeHtml(label)}<strong>${Number(value) || 0}</strong></span>`;
+function boardChip(label, value, tone = "", filterKey = "ALL") {
+  const active = (state.boardFilter || "ALL") === filterKey ? "active" : "";
+  return `<button type="button" class="stat-chip ${tone} ${active}" data-board-filter="${filterKey}">${escapeHtml(t(label))}<strong>${Number(value) || 0}</strong></button>`;
 }
 
 function fillBoardBuildings() {
@@ -1098,13 +1114,13 @@ function renderBoard() {
     : "—";
   if (scopeName) $("userRole").textContent = scopeName;
   $("boardSummary").innerHTML = [
-    boardChip("Rooms", totals.rooms),
-    boardChip("Open", totals.open, "ok"),
-    boardChip("Not Started", totals.not_started, "warn"),
-    boardChip("Assigned", totals.assigned),
-    boardChip("Present", totals.approved, "ok"),
-    boardChip("Pending", totals.pending, "warn"),
-    boardChip("Rejected", totals.rejected, "bad"),
+    boardChip("Rooms", totals.rooms, "", "ALL"),
+    boardChip("Open", totals.open, "ok", "OPEN"),
+    boardChip("Not Started", totals.not_started, "warn", "NOT_STARTED"),
+    boardChip("Assigned", totals.assigned, "", "ASSIGNED"),
+    boardChip("Present", totals.approved, "ok", "PRESENT"),
+    boardChip("Pending", totals.pending, "warn", "PENDING"),
+    boardChip("Rejected", totals.rejected, "bad", "REJECTED"),
   ].join("");
 
   const allRooms = d.rooms || [];
@@ -1114,8 +1130,15 @@ function renderBoard() {
   }
   const query = state.boardQuery.trim().toLowerCase();
   const buildingId = state.boardBuildingId;
+  const bf = state.boardFilter || "ALL";
   const rooms = allRooms.filter((room) => {
     if (buildingId && String(room.building_id) !== String(buildingId)) return false;
+    if (bf === "OPEN" && room.attendance_status !== "OPEN") return false;
+    if (bf === "NOT_STARTED" && (room.attendance_status === "OPEN" || room.attendance_status === "CLOSED")) return false;
+    if (bf === "ASSIGNED" && !(Number(room.assigned) > 0)) return false;
+    if (bf === "PRESENT" && !(Number(room.approved) > 0)) return false;
+    if (bf === "PENDING" && !(Number(room.pending) > 0)) return false;
+    if (bf === "REJECTED" && !(Number(room.rejected) > 0)) return false;
     if (!query) return true;
     return [room.room_number, room.floor_label, room.senior_name, room.building_name]
       .filter(Boolean)

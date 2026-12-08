@@ -145,7 +145,11 @@
 
     const sel = $("seniorSessionSelect");
     sel.innerHTML = (d.sessions || [])
-      .map((s) => `<option value="${s.id}" ${s.id === d.selected_session_id ? "selected" : ""}>${esc(s.session_name)} (${esc(s.exam_date)})</option>`)
+      .map((s) => {
+        const clean = String(s.session_name || s.session_code || "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
+        const label = s.exam_date ? `${s.exam_date} — ${clean}` : clean;
+        return `<option value="${s.id}" ${s.id === d.selected_session_id ? "selected" : ""}>${esc(label)}</option>`;
+      })
       .join("");
   }
 

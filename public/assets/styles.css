@@ -269,7 +269,11 @@ tbody tr:hover { background: #f8fafc; }
 .stat-chip {
   background: #f8fafc; border: 1px solid var(--line); border-radius: 999px;
   padding: 6px 12px; font-size: 12px; font-weight: 700; color: #334155;
+  display: inline-flex; align-items: center; gap: 4px; cursor: pointer;
+  transition: transform .1s ease, box-shadow .15s ease, border-color .15s ease;
 }
+.stat-chip:hover { border-color: #94a3b8; transform: translateY(-1px); }
+.stat-chip.active { outline: 2px solid var(--navy); outline-offset: 1px; box-shadow: 0 4px 12px rgba(15, 23, 42, .14); }
 .stat-chip strong { font-size: 14px; margin-inline-start: 4px; }
 .stat-chip.ok { color: var(--ok); border-color: #bbf7d0; background: var(--ok-bg); }
 .stat-chip.warn { color: var(--warn); border-color: #fde68a; background: var(--warn-bg); }

@@ -504,6 +504,17 @@ function bindEvents() {
       state.ps.sheetKey = tab.dataset.psSheet;
       renderPrintWorkspace();
     });
+    if ($("psIncludeQrToggle")) {
+      const savedQr = localStorage.getItem("est_print_include_qr");
+      const initialQr = savedQr === null ? true : savedQr === "1";
+      $("psIncludeQrToggle").checked = initialQr;
+      $("printSheetsWrapper")?.classList.toggle("ps-no-qr", !initialQr);
+      $("psIncludeQrToggle").addEventListener("change", (e) => {
+        const show = Boolean(e.target.checked);
+        try { localStorage.setItem("est_print_include_qr", show ? "1" : "0"); } catch {}
+        $("printSheetsWrapper")?.classList.toggle("ps-no-qr", !show);
+      });
+    }
     $("printCurrentSheetBtn").addEventListener("click", () => triggerPaperPrint("SHEET"));
     $("printCenterSheetsBtn").addEventListener("click", () => triggerPaperPrint("CENTER"));
     if ($("printSheetsAddBtn")) {

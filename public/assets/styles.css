@@ -636,6 +636,17 @@ table { font-size: 14px; }
   display: flex; flex-direction: column; gap: 8px;
 }
 .ps-cat-tabs, .ps-sheet-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ps-qr-toggle {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 6px 12px; min-height: 36px; border-radius: 10px;
+  border: 1px solid #cbd5e1; background: #f8fafc; color: #0f172a;
+  font-size: 13px; font-weight: 700; cursor: pointer; user-select: none;
+  transition: background .15s ease, border-color .15s ease;
+}
+.ps-qr-toggle:hover { background: #eff6ff; border-color: #93c5fd; }
+.ps-qr-toggle input { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; margin: 0; }
+.ps-no-qr .print-qr-block { display: none !important; }
+.ps-no-qr .meta-box { width: 58mm; }
 .ps-cat-tab {
   padding: 6px 14px; border-radius: 7px; border: 1px solid #cbd5e1;
   background: #fff; color: #334155; font-size: 12.5px; font-weight: 700;

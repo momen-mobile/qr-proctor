@@ -106,6 +106,7 @@
     // Print Paper Sheets toolbar
     "➕ Add Proctor": "➕ إضافة فرد",
     "🔄 Refresh DB": "🔄 تحديث DB",
+    "Include QR": "تضمين QR",
     "🖨️ Print Current Sheet": "🖨️ طباعة الشيت الحالي",
     "🖨️ Print Whole Center": "🖨️ طباعة المركز بالكامل",
 

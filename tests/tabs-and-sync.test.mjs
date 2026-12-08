@@ -164,6 +164,19 @@ test("clone-center.js supports cloning center with blank dates and cleared proct
   assert.equal(typeof cloneCenterPost, "function");
 });
 
+test("no native browser alert/confirm/prompt dialogs remain in public assets", () => {
+  const files = [
+    "public/assets/app.js",
+    "public/assets/senior.js",
+    "public/assets/checkin.js",
+    "public/assets/i18n.js",
+  ];
+  for (const f of files) {
+    const content = fs.readFileSync(path.resolve(f), "utf8");
+    assert.equal(/\b(alert|confirm|prompt)\(/.test(content), false, `Found native dialog in ${f}`);
+  }
+});
+
 test("seniorBoardToken roundtrip works for Accounts & Print Sheets", async () => {
   const tok = await issueSeniorBoardToken(42, env);
   assert.ok(typeof tok === "string" && tok.includes("."));

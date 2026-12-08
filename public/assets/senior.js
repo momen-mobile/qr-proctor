@@ -56,6 +56,17 @@
     return { label: "Not Checked In", cls: "muted", group: "NOT_CHECKED_IN" };
   }
 
+  function showSeniorToast(msg, tone = "error") {
+    const existing = document.getElementById("seniorToastMsg");
+    if (existing) existing.remove();
+    const el = document.createElement("div");
+    el.id = "seniorToastMsg";
+    el.className = `senior-toast ${tone}`;
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => { el.remove(); }, 3400);
+  }
+
   async function markAttendance(roomId, proctorIds, action) {
     try {
       const res = await fetch("/api/public/senior-board", {
@@ -73,12 +84,12 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        alert(data.error || "Unable to save attendance");
+        showSeniorToast(data.error || "Unable to save attendance", "error");
         return;
       }
       await loadBoard(state.sessionId);
     } catch {
-      alert("Unable to connect to server");
+      showSeniorToast("Unable to connect to server", "error");
     }
   }
 

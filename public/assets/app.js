@@ -57,6 +57,76 @@ function toast(message, type = "") {
   }, 3600);
 }
 
+function openAppDialog({
+  icon = "ℹ️",
+  tone = "",
+  title = "Confirm",
+  subtitle = "",
+  fields = [],
+  confirmText = "Confirm",
+  confirmTone = "teal",
+} = {}) {
+  return new Promise((resolve) => {
+    const modal = $("appDialogModal");
+    if (!modal) return resolve(null);
+    $("appDialogIcon").textContent = icon;
+    $("appDialogIcon").className = `app-dialog-icon ${tone}`.trim();
+    $("appDialogTitle").textContent = t(title);
+    $("appDialogSub").textContent = subtitle ? t(subtitle) : "";
+    $("appDialogSub").hidden = !subtitle;
+    $("appDialogCancelBtn").textContent = t("Cancel");
+    const confirmBtn = $("appDialogConfirmBtn");
+    confirmBtn.textContent = t(confirmText);
+    confirmBtn.className = `btn ${confirmTone}`.trim();
+
+    const fieldsEl = $("appDialogFields");
+    fieldsEl.innerHTML = fields
+      .map(
+        (f) => `<div class="field">
+          <label for="dlg-${escapeHtml(f.name)}">${escapeHtml(t(f.label))}</label>
+          <input id="dlg-${escapeHtml(f.name)}" name="${escapeHtml(f.name)}" type="${escapeHtml(f.type || "text")}"
+                 value="${escapeHtml(f.value || "")}" placeholder="${escapeHtml(t(f.placeholder || ""))}"
+                 ${f.required ? "required" : ""} ${f.minlength ? `minlength="${f.minlength}"` : ""}>
+        </div>`,
+      )
+      .join("");
+
+    const cleanup = (result) => {
+      modal.hidden = true;
+      $("appDialogForm").onsubmit = null;
+      $("appDialogCancelBtn").onclick = null;
+      modal.onclick = null;
+      document.removeEventListener("keydown", onKey);
+      resolve(result);
+    };
+
+    const onKey = (e) => {
+      if (e.key === "Escape") cleanup(null);
+    };
+    document.addEventListener("keydown", onKey);
+    $("appDialogCancelBtn").onclick = () => cleanup(null);
+    modal.onclick = (e) => {
+      if (e.target === modal) cleanup(null);
+    };
+    $("appDialogForm").onsubmit = (e) => {
+      e.preventDefault();
+      const out = {};
+      for (const f of fields) {
+        const inp = document.getElementById(`dlg-${f.name}`);
+        out[f.name] = inp ? inp.value : "";
+      }
+      cleanup(out);
+    };
+
+    modal.hidden = false;
+    const firstInput = fieldsEl.querySelector("input");
+    setTimeout(() => {
+      if (firstInput) firstInput.focus();
+      else confirmBtn.focus();
+    }, 30);
+  });
+}
+
 function statusBadge(status) {
   const [label, tone] = STATUS[status] || [status || "—", ""];
   return `<span class="badge ${tone}">${escapeHtml(t(label))}</span>`;
@@ -1609,7 +1679,16 @@ async function reviewAttendance(recordId, decision) {
   if (!recordId) return;
   let reason = "";
   if (decision === "REJECT") {
-    reason = prompt("Rejection reason (optional):") || "";
+    const res = await openAppDialog({
+      icon: "⚠️",
+      tone: "warn",
+      title: "Reject Request",
+      fields: [{ name: "reason", label: "Rejection reason (optional)", placeholder: "..." }],
+      confirmText: "Reject",
+      confirmTone: "danger",
+    });
+    if (!res) return;
+    reason = (res.reason || "").trim();
   }
   await api("/api/attendance/review", {
     method: "POST",
@@ -1622,33 +1701,47 @@ async function reviewAttendance(recordId, decision) {
 async function manualAttendance(proctorId) {
   const d = state.dashboard;
   if (!d) return;
-  const reason = prompt("Manual entry reason (required, min 3 chars):");
-  if (!reason || reason.trim().length < 3) return toast("Manual entry reason is required", "error");
+  const res = await openAppDialog({
+    icon: "✍️",
+    tone: "ok",
+    title: "Record Manual Attendance",
+    fields: [{ name: "reason", label: "Manual entry reason", required: true, minlength: 3, placeholder: "..." }],
+    confirmText: "Save",
+    confirmTone: "teal",
+  });
+  if (!res || res.reason.trim().length < 3) return;
   await api("/api/attendance/manual", {
     method: "POST",
     body: {
       session_id: d.meta.session_id,
       room_id: d.meta.room_id,
       proctor_id: proctorId,
-      reason: reason.trim(),
+      reason: res.reason.trim(),
     },
   });
-  toast("Manual attendance recorded", "ok");
+  toast(t("Manual attendance recorded"), "ok");
   await loadRoom();
 }
 
 async function requestReplacementFor(proctorId) {
   const d = state.dashboard;
   if (!d) return;
-  const reason = prompt("Replacement reason:", "Did not arrive by session start");
-  if (!reason || reason.trim().length < 3) return;
+  const res = await openAppDialog({
+    icon: "🔄",
+    tone: "warn",
+    title: "Request Replacement",
+    fields: [{ name: "reason", label: "Replacement reason", value: "Did not arrive by session start", required: true, minlength: 3 }],
+    confirmText: "Submit Request",
+    confirmTone: "teal",
+  });
+  if (!res || res.reason.trim().length < 3) return;
   await api("/api/replacements", {
     method: "POST",
     body: {
       session_id: d.meta.session_id,
       room_id: d.meta.room_id,
       missing_proctor_id: proctorId,
-      reason: reason.trim(),
+      reason: res.reason.trim(),
     },
   });
   toast("Replacement request submitted", "ok");
@@ -1658,13 +1751,21 @@ async function requestReplacementFor(proctorId) {
 async function closeAttendance() {
   const att = state.dashboard?.attendance_session;
   if (!att || att.status !== "OPEN") return;
-  if (!confirm("Close attendance and mark remaining proctors as absent?")) return;
-  const notes = prompt("Closing notes (optional):") || "";
+  const res = await openAppDialog({
+    icon: "🔒",
+    tone: "danger",
+    title: "Close Attendance",
+    subtitle: "Close attendance and mark remaining proctors as absent?",
+    fields: [{ name: "notes", label: "Closing notes (optional)", placeholder: "..." }],
+    confirmText: "Close Attendance",
+    confirmTone: "danger",
+  });
+  if (!res) return;
   await api("/api/attendance/close", {
     method: "POST",
-    body: { attendance_session_id: att.id, closing_notes: notes },
+    body: { attendance_session_id: att.id, closing_notes: (res.notes || "").trim() },
   });
-  toast("Attendance closed", "ok");
+  toast(t("Attendance closed"), "ok");
   await loadRoom();
 }
 
@@ -2126,10 +2227,22 @@ function sheetCategory(sheet) {
 }
 
 async function createNewRound() {
-  const name = prompt("Enter new round name (e.g. Round 1 — February 2027):", "");
-  if (!name || !name.trim()) return;
-  const startDate = prompt("Start date (YYYY-MM-DD):", "2027-02-12") || "2027-02-12";
-  const res = await api("/api/rounds", { method: "POST", body: { name: name.trim(), start_date: startDate.trim() } });
+  const resDlg = await openAppDialog({
+    icon: "📅",
+    tone: "ok",
+    title: "Create New Round",
+    fields: [
+      { name: "name", label: "Round Name", required: true, minlength: 2, placeholder: "Round 1 — February 2027" },
+      { name: "start_date", label: "Start Date", type: "date", value: "2027-02-12", required: true },
+    ],
+    confirmText: "Save",
+    confirmTone: "teal",
+  });
+  if (!resDlg || !resDlg.name.trim()) return;
+  const res = await api("/api/rounds", {
+    method: "POST",
+    body: { name: resDlg.name.trim(), start_date: (resDlg.start_date || "2027-02-12").trim() },
+  });
   toast(`Created round: ${res.round.name}`, "ok");
   await loadLookups();
   await loadPrintSheets(res.round.id);
@@ -2139,9 +2252,16 @@ async function renameCurrentRound() {
   const ps = ensurePsState();
   const cur = (ps.rounds || []).find((r) => r.id === ps.roundId);
   if (!cur) return;
-  const name = prompt("Rename current round:", cur.name);
-  if (!name || !name.trim()) return;
-  await api("/api/rounds", { method: "PATCH", body: { id: cur.id, name: name.trim() } });
+  const resDlg = await openAppDialog({
+    icon: "✏️",
+    tone: "",
+    title: "Rename Round",
+    fields: [{ name: "name", label: "Round Name", value: cur.name, required: true, minlength: 2 }],
+    confirmText: "Save",
+    confirmTone: "teal",
+  });
+  if (!resDlg || !resDlg.name.trim()) return;
+  await api("/api/rounds", { method: "PATCH", body: { id: cur.id, name: resDlg.name.trim() } });
   toast("Round renamed", "ok");
   await loadLookups();
   await loadPrintSheets(cur.id);
@@ -2758,7 +2878,15 @@ async function saveInlineMetaField(el) {
 
 async function deletePsRow(assignmentId, name) {
   if (!assignmentId) return;
-  if (!confirm(`Remove "${name}" from this sheet?`)) return;
+  const ok = await openAppDialog({
+    icon: "🗑️",
+    tone: "danger",
+    title: "Remove from Sheet",
+    subtitle: `${name || "This row"} — Remove this person from this sheet?`,
+    confirmText: "Remove",
+    confirmTone: "danger",
+  });
+  if (!ok) return;
   try {
     await api("/api/print-sheets", { method: "DELETE", body: { assignment_id: assignmentId } });
     toast("Removed from sheet and database", "ok");

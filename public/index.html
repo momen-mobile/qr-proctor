@@ -478,6 +478,25 @@
     </div>
   </div>
 
+  <div id="appDialogModal" class="modal" hidden>
+    <div class="modal-card app-dialog-card">
+      <div class="app-dialog-head">
+        <span id="appDialogIcon" class="app-dialog-icon">ℹ️</span>
+        <div>
+          <h2 id="appDialogTitle" style="margin:0">Confirm</h2>
+          <p id="appDialogSub" class="card-sub" style="margin:4px 0 0"></p>
+        </div>
+      </div>
+      <form id="appDialogForm" style="margin-top:14px">
+        <div id="appDialogFields"></div>
+        <div class="btn-row" style="margin-top:16px;justify-content:flex-end">
+          <button id="appDialogCancelBtn" class="btn ghost" type="button">Cancel</button>
+          <button id="appDialogConfirmBtn" class="btn teal" type="submit">Confirm</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div id="psRowModal" class="modal" hidden>
     <div class="modal-card">
       <h2 id="psRowModalTitle">Edit Row</h2>

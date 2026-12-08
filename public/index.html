@@ -65,7 +65,7 @@
             <div class="btn-row">
               <select id="boardSession" aria-label="الجلسة"></select>
               <button id="boardRefreshBtn" class="btn secondary" type="button">تحديث</button>
-              <button id="boardPrintBtn" class="btn ghost" type="button">طباعة كل QR</button>
+              <button id="boardPrintBtn" class="btn ghost" type="button">طباعة كل الأكواد</button>
             </div>
           </div>
           <div class="board-summary" id="boardSummary"></div>
@@ -338,6 +338,19 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="shareModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2 id="shareTitle">إرسال الكود</h2>
+      <p class="card-sub" id="shareSub">اختار مين تبعتله الكود</p>
+      <div id="shareTargets" class="share-targets"></div>
+      <div class="btn-row" style="margin-top:14px">
+        <button id="shareDownloadBtn" class="btn secondary" type="button">تحميل صورة الكود</button>
+        <button id="shareCloseBtn" class="btn ghost" type="button">إلغاء</button>
+      </div>
+      <div class="notice" id="shareNote" style="margin-top:10px"></div>
+    </div>
   </div>
 
   <div id="toast" class="toast"></div>

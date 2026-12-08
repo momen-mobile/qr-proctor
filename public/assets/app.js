@@ -26,6 +26,7 @@ const state = {
   lookups: null,
   dashboard: null,
   board: null,
+  shareRoom: null,
   boardQuery: "",
   boardBuildingId: "",
   currentQr: null,
@@ -277,10 +278,39 @@ function bindEvents() {
       loadBoard();
       return;
     }
+    const shareBtn = event.target.closest("[data-share]");
+    if (shareBtn) {
+      event.stopPropagation();
+      openShare(Number(shareBtn.dataset.share));
+      return;
+    }
     const target = event.target.closest("[data-room]");
     if (!target) return;
     openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
   });
+  $("boardGrid").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target.closest("[data-room]");
+    if (!target || event.target.closest("[data-share]")) return;
+    event.preventDefault();
+    openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
+  });
+  $("shareCloseBtn").addEventListener("click", closeShare);
+  $("shareModal").addEventListener("click", (event) => {
+    if (event.target.id === "shareModal") closeShare();
+  });
+  $("shareTargets").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-target]");
+    if (!btn || btn.disabled) return;
+    const room = state.shareRoom;
+    if (!room) return;
+    const target = shareTargetsFor(room)[Number(btn.dataset.target)];
+    if (!target || !target.phone) return;
+    const url = `https://wa.me/${target.phone}?text=${encodeURIComponent(shareTextFor(room))}`;
+    window.open(url, "_blank", "noopener");
+    closeShare();
+  });
+  $("shareDownloadBtn").addEventListener("click", () => downloadRoomQr());
   $("sessionSelect").addEventListener("change", () => {
     state.dashboard = null;
     $("roomPanel").hidden = true;
@@ -626,12 +656,12 @@ function renderRoster(roster) {
       const canReplace = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
       return `
         <tr>
-          <td><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
-          <td>${escapeHtml(p.role_in_room || "—")}</td>
-          <td class="mono">${escapeHtml(p.mobile_normalized || "—")}</td>
-          <td>${statusBadge(p.attendance_status)}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td>${escapeHtml(fmtTime(p.request_timestamp))}</td>
-          <td>
+          <td data-label="الاسم"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
+          <td data-label="الدور">${escapeHtml(p.role_in_room || "—")}</td>
+          <td class="mono" data-label="الموبايل">${escapeHtml(p.mobile_normalized || "—")}</td>
+          <td data-label="الحالة">${statusBadge(p.attendance_status)}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td data-label="وقت الطلب">${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td data-label="إجراءات">
             <div class="actions">
               ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">اعتماد</button>
                 <button class="btn small danger" data-action="reject" data-id="${p.record_id}">رفض</button>` : ""}
@@ -642,6 +672,99 @@ function renderRoster(roster) {
         </tr>`;
     })
     .join("");
+}
+
+function waNumber(raw) {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("20") && digits.length >= 12) return digits;
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 10 && digits.startsWith("1")) return `20${digits}`;
+  if (digits.length >= 11 && digits.length <= 13) return digits;
+  return null;
+}
+
+function shareTargetsFor(room) {
+  const targets = [];
+  if (room.senior_name) {
+    targets.push({ role: "سينيور القاعة", name: room.senior_name, phone: waNumber(room.senior_mobile) });
+  }
+  if (room.head_name && (!room.senior_name || room.head_name !== room.senior_name)) {
+    targets.push({ role: "هيد المبنى", name: room.head_name, phone: waNumber(room.head_mobile) });
+  }
+  return targets;
+}
+
+function shareTextFor(room) {
+  const origin = location.origin;
+  const token = encodeURIComponent(room.qr_token);
+  const session = state.board?.session || {};
+  const when = [session.session_name, session.exam_date].filter(Boolean).join(" — ");
+  return [
+    `كود حضور قاعة ${room.room_number} — ${room.building_name}`,
+    when,
+    "",
+    "افتح اللينك ده وهتلاقي الكود كبير تعرضه للمراقبين:",
+    `${origin}/qr.html?token=${token}`,
+    "",
+    "ولما تحتاج تبعت اللينك للمراقب نفسه:",
+    `${origin}/checkin.html?token=${token}`,
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
+}
+
+function openShare(roomId) {
+  const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);
+  if (!room) return;
+  if (!room.qr_token) {
+    toast("القاعة لسه ما بدأتش، ابدأ الحضور الأول وبعدها ابعت الكود", "error");
+    return;
+  }
+  state.shareRoom = room;
+  $("shareTitle").textContent = `إرسال كود قاعة ${room.room_number}`;
+  $("shareSub").textContent = `${room.building_name} — اختار مين تبعتله`;
+  const targets = shareTargetsFor(room);
+  $("shareTargets").innerHTML = targets.length
+    ? targets
+        .map(
+          (target, index) => `<button class="share-target" type="button" data-target="${index}" ${target.phone ? "" : "disabled"}>
+            <strong>${escapeHtml(target.name)}</strong>
+            <span>${escapeHtml(target.role)}${target.phone ? ` — ${escapeHtml(target.phone)}` : ""}</span>
+            ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا، فمش هينفع تبعتله من هنا. اطلب من مكتب الإدارة يضيف رقمه، وبعدها ابعتله الكود.</span>'}
+          </button>`,
+        )
+        .join("")
+    : '<div class="empty">القاعة دي ملهاش سينيور أو هيد مسجل. اطلب من مكتب الإدارة يضيفهم، وبعدها ابعت الكود.</div>';
+  $("shareNote").textContent = "هيفتح واتساب على رقمه والرسالة جاهزة، انت بس تدوس إرسال.";
+  $("shareModal").hidden = false;
+}
+
+function closeShare() {
+  $("shareModal").hidden = true;
+  state.shareRoom = null;
+}
+
+function downloadRoomQr() {
+  const room = state.shareRoom;
+  if (!room?.qr_token) return;
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(holder);
+  const link = `${location.origin}/checkin.html?token=${encodeURIComponent(room.qr_token)}`;
+  new QRCode(holder, { text: link, width: 720, height: 720, correctLevel: QRCode.CorrectLevel.M });
+  const img = holder.querySelector("img") || holder.querySelector("canvas");
+  const href = img ? (img.tagName === "IMG" ? img.src : img.toDataURL("image/png")) : "";
+  holder.remove();
+  if (!href) {
+    toast("تعذر تجهيز صورة الكود", "error");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = `qr-${room.building_name}-${room.room_number}.png`.replace(/\s+/g, "-");
+  a.click();
 }
 
 async function loadBoard() {
@@ -731,8 +854,8 @@ function renderBoard() {
       const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
       const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
       const isControl = room.room_category === "CONTROL_ROOM";
-      const action = room.qr_open ? "عرض QR والحضور" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
-      return `<article class="room-card${isControl ? " control" : ""}">
+      const action = room.qr_open ? "عرض الكود" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
+      return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="قاعة ${escapeHtml(room.room_number)}">
         <header>
           <div class="room-name">${escapeHtml(room.room_number)}</div>
           <span class="badge ${tone}">${label}</span>
@@ -747,6 +870,7 @@ function renderBoard() {
         </div>
         <div class="room-actions">
           <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
+          ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">إرسال الكود</button>` : ""}
         </div>
       </article>`;
     })

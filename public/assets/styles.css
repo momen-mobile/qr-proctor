@@ -297,3 +297,77 @@ tbody tr:hover { background: #f8fafc; }
   .checkin-card { padding: 16px; border-radius: 14px; }
   .proctor-list { max-height: none; }
 }
+
+/* ---- Share modal ---- */
+.modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: grid; place-items: center; padding: 16px; z-index: 50; }
+.modal[hidden] { display: none; }
+.modal-card { background: #fff; border-radius: 18px; padding: 20px; width: min(480px, 100%); box-shadow: var(--shadow); }
+.modal-card h2 { margin: 0 0 4px; font-size: 20px; }
+.share-targets { display: grid; gap: 10px; margin-top: 14px; }
+.share-target {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: right;
+  border: 1px solid var(--line); background: #f8fafc; border-radius: 12px; padding: 14px;
+  font: inherit; cursor: pointer; width: 100%;
+}
+.share-target:hover:not(:disabled) { border-color: var(--teal); background: #ecfdf5; }
+.share-target:disabled { opacity: .6; cursor: not-allowed; }
+.share-target strong { font-size: 16px; }
+.share-target span { font-size: 13px; color: var(--muted); }
+.share-target .why { color: var(--warn); font-weight: 700; line-height: 1.5; }
+
+/* ---- Accessibility for older users: bigger type, bigger taps ---- */
+body { font-size: 16px; }
+.btn { min-height: 48px; font-size: 15px; }
+.btn.small { min-height: 40px; font-size: 14px; padding: 8px 14px; }
+.tab { padding: 12px 16px; font-size: 15px; }
+.field label { font-size: 14px; }
+.field input, .field select, .field textarea { font-size: 16px; min-height: 48px; }
+.badge { font-size: 12px; padding: 4px 10px; }
+table { font-size: 14px; }
+.room-card { cursor: pointer; }
+.room-card .room-name { font-size: 19px; }
+.room-card .room-sub { font-size: 13.5px; }
+.room-card .room-stats { font-size: 13px; }
+.room-card .room-actions .btn { flex: 1; }
+.proctor-option { font-size: 16px; }
+.checkin-card h1 { font-size: 24px; }
+.checkin-card .sub { font-size: 15px; }
+.kv { font-size: 15px; }
+
+/* ---- Mobile first: the phone is the main screen ---- */
+@media (max-width: 640px) {
+  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tab { flex: 0 0 auto; }
+  .board-grid { grid-template-columns: 1fr; gap: 10px; }
+  .room-card { padding: 16px; }
+  .room-card .room-actions { gap: 8px; }
+  .board-summary { gap: 6px; }
+  .stat-chip { padding: 8px 12px; font-size: 13px; }
+  .card { padding: 16px; }
+  .main { padding: 12px; }
+
+  /* tables become cards, no horizontal scrolling */
+  .table-wrap { border: 0; overflow: visible; }
+  table.table-compact { min-width: 0; width: 100%; }
+  table.table-compact thead { display: none; }
+  table.table-compact, table.table-compact tbody, table.table-compact tr, table.table-compact td { display: block; width: 100%; }
+  table.table-compact tr {
+    border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px;
+    padding: 6px 2px; background: #fff;
+  }
+  table.table-compact td {
+    border: 0; padding: 7px 12px; display: flex; gap: 10px;
+    align-items: flex-start; justify-content: space-between;
+  }
+  table.table-compact td::before {
+    content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700;
+    flex: 0 0 88px; padding-top: 2px; white-space: nowrap;
+  }
+  table.table-compact td .actions { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+
+  /* the share sheet slides from the bottom */
+  .modal { align-items: end; padding: 0; }
+  .modal-card { width: 100%; border-radius: 20px 20px 0 0; max-height: 90vh; overflow: auto; padding: 18px 16px 22px; }
+  .modal-card .btn-row { flex-direction: column-reverse; }
+  .modal-card .btn-row .btn { width: 100%; }
+}

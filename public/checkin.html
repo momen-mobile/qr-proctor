@@ -12,7 +12,7 @@
     <div class="checkin-card" id="mainCard">
       <div class="brand-mark">EST</div>
       <h1>تسجيل حضور المراقب</h1>
-      <p class="sub">امسح رمز QR المعروض داخل القاعة ثم اختر اسمك لتأكيد الحضور.</p>
+      <p class="sub">صوّر الكود اللي على شاشة القاعة، وبعدين اختار اسمك ودوس تأكيد.</p>
       <div id="loading" class="alert info">جاري التحقق من رمز QR...</div>
       <div id="errorBox" class="alert" hidden></div>
 
@@ -31,7 +31,10 @@
             <input id="proctorSearch" type="search" class="search-input" placeholder="ابحث باسمك لتسريع الاختيار...">
           </div>
           <div id="proctorList" class="proctor-list"></div>
-          <button id="submitBtn" class="btn block teal" type="submit">تأكيد الحضور</button>
+          <div class="checkin-submit">
+            <button id="submitBtn" class="btn block teal" type="submit" disabled>تأكيد الحضور</button>
+            <div class="checkin-hint" id="checkinHint">اختر اسمك من القائمة أولًا</div>
+          </div>
         </form>
         <div class="notice" style="margin-top:12px">الرمز صالح لمدة قصيرة. لو ظهرت رسالة انتهاء الصلاحية، امسح الرمز المحدث من الشاشة.</div>
       </div>

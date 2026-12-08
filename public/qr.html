@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>كود حضور القاعة</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <style>
+    .qr-page { width: min(560px, 100%); margin: 0 auto; }
+    .qr-page .card { text-align: center; }
+    .qr-holder { width: min(86vw, 360px); height: min(86vw, 360px); margin: 18px auto; display: grid; place-items: center; background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+    .qr-holder img, .qr-holder canvas { width: 100%; height: 100%; }
+    .qr-page h1 { font-size: 24px; margin: 0 0 4px; }
+    .qr-page .sub { color: var(--muted); font-size: 13px; margin: 0; }
+    .qr-meta { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; text-align: right; margin: 14px 0; }
+    .qr-meta .k { color: var(--muted); }
+    .qr-expired { color: var(--bad); font-weight: 700; }
+  </style>
+</head>
+<body class="checkin-body">
+  <main class="qr-page">
+    <div class="card">
+      <div class="brand-mark">EST</div>
+      <h1 id="qrTitle">كود حضور القاعة</h1>
+      <p class="sub" id="qrSub">—</p>
+      <div class="qr-holder" id="qrHolder"><div class="empty">جارٍ التحميل…</div></div>
+      <div class="qr-meta">
+        <div class="k">المبنى</div><div id="qrBuilding">—</div>
+        <div class="k">الجلسة</div><div id="qrSession">—</div>
+        <div class="k">السينيور</div><div id="qrSenior">—</div>
+      </div>
+      <div class="notice" id="qrNote" style="font-size:16px;font-weight:700">اعرض الشاشة دي للمراقبين عشان يصوّروا الكود.</div>
+      <div class="btn-row" style="justify-content:center;margin-top:12px">
+        <button id="qrReloadBtn" class="btn secondary small" type="button">تحديث</button>
+        <button id="qrDownloadBtn" class="btn ghost small" type="button">تحميل الصورة</button>
+      </div>
+    </div>
+  </main>
+  <script src="/assets/qrcode.min.js"></script>
+  <script>
+    (function () {
+      const token = new URLSearchParams(location.search).get("token") || "";
+      const $ = (id) => document.getElementById(id);
+      const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+      function checkinLink() {
+        return `${location.origin}/checkin.html?token=${encodeURIComponent(token)}`;
+      }
+
+      function render() {
+        if (!token) {
+          $("qrHolder").innerHTML = '<div class="empty qr-expired">الرابط مش فيه كود</div>';
+          $("qrNote").textContent = "اطلب من الإدارة إرسال رابط جديد.";
+          return;
+        }
+        $("qrHolder").innerHTML = "";
+        new QRCode($("qrHolder"), {
+          text: checkinLink(),
+          width: 360,
+          height: 360,
+          correctLevel: QRCode.CorrectLevel.M,
+        });
+      }
+
+      async function loadContext() {
+        if (!token) return render();
+        try {
+          const res = await fetch(`/api/public/checkin?token=${encodeURIComponent(token)}`, { credentials: "same-origin" });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.valid) {
+            const msg = data && data.error_code === "EXPIRED_QR_TOKEN"
+              ? "انتهت صلاحية هذا الرمز. اطلب رمزًا جديدًا من الإدارة."
+              : "هذا الرمز غير صالح أو تم إلغاؤه. اطلب رمزًا جديدًا من الإدارة.";
+            $("qrHolder").innerHTML = `<div class="empty qr-expired">${esc(msg)}</div>`;
+            $("qrNote").textContent = msg;
+            return;
+          }
+          const c = data.context || {};
+          $("qrTitle").textContent = `قاعة ${c.room_number || "—"}`;
+          $("qrSub").textContent = `${c.building_name || ""} — ${c.exam_date || ""} — ${c.session_name || ""}`;
+          $("qrBuilding").textContent = c.building_name || "—";
+          $("qrSession").textContent = `${c.session_name || "—"} (${c.exam_date || "—"})`;
+          $("qrSenior").textContent = c.senior_name || "—";
+          render();
+        } catch {
+          render();
+          $("qrNote").textContent = "تعذر التحقق من الرمز الآن، لكن الصورة أدناه تعمل لو كان الرمز صالحًا.";
+        }
+      }
+
+      $("qrReloadBtn").addEventListener("click", loadContext);
+      $("qrDownloadBtn").addEventListener("click", () => {
+        const img = $("qrHolder").querySelector("img") || $("qrHolder").querySelector("canvas");
+        if (!img) return;
+        const href = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
+        const a = document.createElement("a");
+        a.href = href;
+        a.download = `qr-${(document.getElementById("qrBuilding").textContent || "room").replace(/\s+/g, "-")}.png`;
+        a.click();
+      });
+
+      loadContext();
+    })();
+  </script>
+</body>
+</html>

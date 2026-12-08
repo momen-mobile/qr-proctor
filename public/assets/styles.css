@@ -236,3 +236,151 @@ tbody tr:hover { background: #f8fafc; }
 .success-box .icon { font-size: 44px; }
 .kv { display: grid; grid-template-columns: 110px 1fr; gap: 6px 12px; font-size: 13px; }
 .kv .k { color: var(--muted); }
+
+/* ---- Board (my rooms) ---- */
+.board-summary {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px;
+}
+.stat-chip {
+  background: #f8fafc; border: 1px solid var(--line); border-radius: 999px;
+  padding: 6px 12px; font-size: 12px; font-weight: 700; color: #334155;
+}
+.stat-chip strong { font-size: 14px; margin-inline-start: 4px; }
+.stat-chip.ok { color: var(--ok); border-color: #bbf7d0; background: var(--ok-bg); }
+.stat-chip.warn { color: var(--warn); border-color: #fde68a; background: var(--warn-bg); }
+.stat-chip.bad { color: var(--bad); border-color: #fecaca; background: var(--bad-bg); }
+.board-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px; margin-top: 14px;
+}
+.room-card {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px; display: flex; flex-direction: column; gap: 6px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, .05);
+}
+.room-card.control { border-color: #93c5fd; box-shadow: 0 6px 18px rgba(37, 99, 235, .12); }
+.room-card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.room-card .room-name { font-size: 17px; font-weight: 800; }
+.room-card .room-sub { font-size: 12px; color: var(--muted); }
+.room-card .room-stats {
+  display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; font-weight: 700;
+  color: #334155; margin-top: 2px;
+}
+.room-card .room-stats .ok { color: var(--ok); }
+.room-card .room-stats .warn { color: var(--warn); }
+.room-card .room-stats .bad { color: var(--bad); }
+.room-card .room-actions { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 520px) {
+  .board-grid { grid-template-columns: 1fr; }
+  .toolbar { flex-direction: column; align-items: stretch; }
+}
+.board-filters { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.board-filters input, .board-filters select { flex: 1 1 200px; min-width: 160px; }
+
+/* ---- Density + error states ---- */
+.table-compact th, .table-compact td { padding: 7px 10px; }
+.table-compact td .notice { margin-top: 2px; font-size: 11px; }
+.board-error {
+  grid-column: 1 / -1; background: var(--bad-bg); border: 1px solid #fecaca;
+  border-radius: var(--radius); padding: 18px; color: var(--bad); text-align: center;
+}
+.board-error p { margin: 0 0 10px; font-weight: 700; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* ---- Proctor check-in on a phone ---- */
+.checkin-submit { position: sticky; bottom: 0; padding-top: 10px; background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); }
+.proctor-option { padding: 14px 12px; min-height: 56px; }
+.proctor-option.selected { border-color: var(--teal); background: #ecfdf5; }
+.checkin-hint { font-size: 12px; color: var(--muted); text-align: center; margin-top: 6px; }
+@media (max-width: 560px) {
+  .checkin-body { padding: 10px; }
+  .checkin-card { padding: 16px; border-radius: 14px; }
+  .proctor-list { max-height: none; }
+}
+
+/* ---- Share modal ---- */
+.modal { position: fixed; inset: 0; background: rgba(15, 23, 42, .55); display: grid; place-items: center; padding: 16px; z-index: 50; }
+.modal[hidden] { display: none; }
+.modal-card { background: #fff; border-radius: 18px; padding: 20px; width: min(480px, 100%); box-shadow: var(--shadow); }
+.modal-card h2 { margin: 0 0 4px; font-size: 20px; }
+.share-targets { display: grid; gap: 10px; margin-top: 14px; }
+.share-target {
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: right;
+  border: 1px solid var(--line); background: #f8fafc; border-radius: 12px; padding: 14px;
+  font: inherit; cursor: pointer; width: 100%;
+}
+.share-target:hover:not(:disabled) { border-color: var(--teal); background: #ecfdf5; }
+.share-target:disabled { opacity: .6; cursor: not-allowed; }
+.share-target strong { font-size: 16px; }
+.share-target span { font-size: 13px; color: var(--muted); }
+.share-target .why { color: var(--warn); font-weight: 700; line-height: 1.5; }
+
+/* ---- Accessibility for older users: bigger type, bigger taps ---- */
+body { font-size: 16px; }
+.btn { min-height: 48px; font-size: 15px; }
+.btn.small { min-height: 40px; font-size: 14px; padding: 8px 14px; }
+.tab { padding: 12px 16px; font-size: 15px; }
+.field label { font-size: 14px; }
+.field input, .field select, .field textarea { font-size: 16px; min-height: 48px; }
+.badge { font-size: 12px; padding: 4px 10px; }
+table { font-size: 14px; }
+.room-card { cursor: pointer; }
+.room-card .room-name { font-size: 19px; }
+.room-card .room-sub { font-size: 13.5px; }
+.room-card .room-stats { font-size: 13px; }
+.room-card .room-actions .btn { flex: 1; }
+.proctor-option { font-size: 16px; }
+.checkin-card h1 { font-size: 24px; }
+.checkin-card .sub { font-size: 15px; }
+.kv { font-size: 15px; }
+
+/* ---- Mobile first: the phone is the main screen ---- */
+@media (max-width: 640px) {
+  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .tab { flex: 0 0 auto; }
+  .board-grid { grid-template-columns: 1fr; gap: 10px; }
+  .room-card { padding: 16px; }
+  .room-card .room-actions { gap: 8px; }
+  .board-summary { gap: 6px; }
+  .stat-chip { padding: 8px 12px; font-size: 13px; }
+  .card { padding: 16px; }
+  .main { padding: 12px; }
+
+  /* tables become cards, no horizontal scrolling */
+  .table-wrap { border: 0; overflow: visible; }
+  table.table-compact { min-width: 0; width: 100%; }
+  table.table-compact thead { display: none; }
+  table.table-compact, table.table-compact tbody, table.table-compact tr, table.table-compact td { display: block; width: 100%; }
+  table.table-compact tr {
+    border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px;
+    padding: 6px 2px; background: #fff;
+  }
+  table.table-compact td {
+    border: 0; padding: 7px 12px; display: flex; gap: 10px;
+    align-items: flex-start; justify-content: space-between;
+  }
+  table.table-compact td::before {
+    content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700;
+    flex: 0 0 88px; padding-top: 2px; white-space: nowrap;
+  }
+  table.table-compact td .actions { flex: 1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; }
+
+  /* the share sheet slides from the bottom */
+  .modal { align-items: end; padding: 0; }
+  .modal-card { width: 100%; border-radius: 20px 20px 0 0; max-height: 90vh; overflow: auto; padding: 18px 16px 22px; }
+  .modal-card .btn-row { flex-direction: column-reverse; }
+  .modal-card .btn-row .btn { width: 100%; }
+}
+
+/* ---- Excuse and replace ---- */
+.field-label { display: block; font-weight: 700; font-size: 15px; margin: 14px 0 6px; }
+#excuseSearch, #excuseReason { width: 100%; box-sizing: border-box; }
+.modal-card { max-height: calc(100vh - 32px); overflow-y: auto; }
+#excuseResults { max-height: 42vh; overflow-y: auto; }
+.share-target.selected { border-color: var(--teal); background: #ecfdf5; box-shadow: inset 0 0 0 2px var(--teal); }
+.row-excused { background: #fffaf3; }
+.row-excused strong { color: var(--muted); }
+@media (max-width: 640px) {
+  #excuseResults { max-height: none; }
+  .modal-card { max-height: calc(100vh - 16px); }
+}

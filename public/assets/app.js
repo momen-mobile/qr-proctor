@@ -25,6 +25,10 @@ const state = {
   user: null,
   lookups: null,
   dashboard: null,
+  board: null,
+  shareRoom: null,
+  boardQuery: "",
+  boardBuildingId: "",
   currentQr: null,
   qrTimer: null,
   refreshInFlight: false,
@@ -197,6 +201,7 @@ async function enterApp() {
     el.hidden = !isAdmin;
   });
   await loadLookups();
+  await loadBoard();
   if (isAdmin) {
     await Promise.all([loadReplacements(), loadBatches(), loadAccounts()]);
   } else {
@@ -253,6 +258,59 @@ function bindEvents() {
   });
 
   $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
+  $("boardRefreshBtn").addEventListener("click", () => loadBoard());
+  $("boardPrintBtn").addEventListener("click", () => printBoardQr());
+  $("boardSession").addEventListener("change", () => {
+    $("sessionSelect").value = $("boardSession").value;
+    fillRoomSelect($("roomSelect"), $("sessionSelect").value);
+    loadBoard();
+  });
+  $("boardSearch").addEventListener("input", () => {
+    state.boardQuery = $("boardSearch").value || "";
+    renderBoard();
+  });
+  $("boardBuilding").addEventListener("change", () => {
+    state.boardBuildingId = $("boardBuilding").value || "";
+    renderBoard();
+  });
+  $("boardGrid").addEventListener("click", (event) => {
+    if (event.target.closest("[data-retry]")) {
+      loadBoard();
+      return;
+    }
+    const shareBtn = event.target.closest("[data-share]");
+    if (shareBtn) {
+      event.stopPropagation();
+      openShare(Number(shareBtn.dataset.share));
+      return;
+    }
+    const target = event.target.closest("[data-room]");
+    if (!target) return;
+    openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
+  });
+  $("boardGrid").addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target.closest("[data-room]");
+    if (!target || event.target.closest("[data-share]")) return;
+    event.preventDefault();
+    openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
+  });
+  $("shareCloseBtn").addEventListener("click", closeShare);
+  $("shareModal").addEventListener("click", (event) => {
+    if (event.target.id === "shareModal") closeShare();
+  });
+  $("shareTargets").addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-target]");
+    if (!btn || btn.disabled) return;
+    const room = state.shareRoom;
+    if (!room) return;
+    const target = shareTargetsFor(room)[Number(btn.dataset.target)];
+    if (!target || !target.phone) return;
+    const url = `https://wa.me/${target.phone}?text=${encodeURIComponent(shareTextFor(room))}`;
+    window.open(url, "_blank", "noopener");
+    closeShare();
+  });
+  $("shareDownloadBtn").addEventListener("click", () => downloadRoomQr());
   $("sessionSelect").addEventListener("change", () => {
     state.dashboard = null;
     $("roomPanel").hidden = true;
@@ -294,6 +352,7 @@ function bindEvents() {
     if (action === "reject") reviewAttendance(id, "REJECT").catch((err) => toast(err.message, "error"));
     if (action === "manual") manualAttendance(proctorId).catch((err) => toast(err.message, "error"));
     if (action === "replacement") requestReplacementFor(proctorId).catch((err) => toast(err.message, "error"));
+    if (action === "excuse") openExcuse(Number(button.dataset.assignment));
   });
 
   $("reassignForm").addEventListener("submit", async (event) => {
@@ -432,6 +491,7 @@ function bindEvents() {
 function activateTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((panel) => panel.classList.toggle("active", panel.id === `panel-${name}`));
+  if (name === "board") loadBoard();
   if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
   if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
 }
@@ -441,6 +501,7 @@ async function loadLookups() {
   state.lookups = data;
 
   fillSelect($("sessionSelect"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("boardSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
   fillSelect($("roomSelect"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`);
   fillSelect($("reassignSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
   fillSelect($("reassignProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.employee_id ? ` (${p.employee_id})` : ""}`);
@@ -464,6 +525,24 @@ async function loadLookups() {
 function allowedRoomsForSession(sessionId) {
   const rooms = state.lookups?.rooms || [];
   const id = Number(sessionId);
+  // The board already knows every room this user owns (a head's whole building,
+  // a senior's rooms plus the rooms of the proctors who report to him), so the
+  // room picker must offer the same set. Otherwise the board opens a room the
+  // dropdown cannot even list.
+  const board = state.board;
+  if (state.user?.role === "SENIOR" && board && Number(board.session?.id) === id && board.rooms?.length) {
+    const byId = new Map(rooms.map((room) => [room.id, room]));
+    return board.rooms.map(
+      (room) =>
+        byId.get(room.room_id) || {
+          id: room.room_id,
+          building_id: room.building_id,
+          building_name: room.building_name,
+          room_number: room.room_number,
+          floor_label: room.floor_label,
+        },
+    );
+  }
   if (state.user?.role === "SENIOR") {
     const roomIds = new Set(
       (state.lookups?.senior_assignments || [])
@@ -571,29 +650,404 @@ function renderRoster(roster) {
     return;
   }
   const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
+  const isAdmin = state.user?.role === "ADMIN";
   tbody.innerHTML = roster
     .map((p) => {
-      const canReview = p.attendance_status === "PENDING_APPROVAL";
-      const canManual = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
-      const canReplace = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const isExcused = p.assignment_status === "REPLACED";
+      const canReview = !isExcused && p.attendance_status === "PENDING_APPROVAL";
+      const canManual = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const canReplace = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const canExcuse = !isExcused && isOpen && isAdmin;
+      const stateCell = isExcused
+        ? `<span class="badge warn">اعتذر</span>${p.replaced_by_name ? `<div class="notice">بدله: ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
+        : statusBadge(p.attendance_status);
       return `
-        <tr>
-          <td><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
-          <td>${escapeHtml(p.role_in_room || "—")}</td>
-          <td class="mono">${escapeHtml(p.mobile_normalized || "—")}</td>
-          <td>${statusBadge(p.attendance_status)}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td>${escapeHtml(fmtTime(p.request_timestamp))}</td>
-          <td>
+        <tr class="${isExcused ? "row-excused" : ""}">
+          <td data-label="الاسم"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
+          <td data-label="الدور">${escapeHtml(p.role_in_room || "—")}</td>
+          <td class="mono" dir="ltr" data-label="الموبايل">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
+          <td data-label="الحالة">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td data-label="وقت الطلب">${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td data-label="إجراءات">
             <div class="actions">
               ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">اعتماد</button>
                 <button class="btn small danger" data-action="reject" data-id="${p.record_id}">رفض</button>` : ""}
               ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">إدخال يدوي</button>` : ""}
               ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">طلب بديل</button>` : ""}
+              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">اعتذر واستبدل</button>` : ""}
             </div>
           </td>
         </tr>`;
     })
     .join("");
+}
+
+// Numbers are stored as 01xxxxxxxxx and dialled as 20xxxxxxxxxx, but a person
+// reads them as +20 122 526 7658. Show the readable form everywhere on screen.
+function formatPhoneDisplay(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  const international = digits.length === 12 && digits.startsWith("20")
+    ? digits
+    : digits.length === 11 && digits.startsWith("0")
+      ? `20${digits.slice(1)}`
+      : digits;
+  if (international.length === 12 && international.startsWith("20")) {
+    return `+20 ${international.slice(2, 5)} ${international.slice(5, 8)} ${international.slice(8)}`;
+  }
+  return String(raw);
+}
+
+function waNumber(raw) {
+  let digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return null;
+  if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("20") && digits.length >= 12) return digits;
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  if (digits.length === 10 && digits.startsWith("1")) return `20${digits}`;
+  if (digits.length >= 11 && digits.length <= 13) return digits;
+  return null;
+}
+
+function shareTargetsFor(room) {
+  const targets = [];
+  if (room.senior_name) {
+    targets.push({ role: "سينيور القاعة", name: room.senior_name, phone: waNumber(room.senior_mobile) });
+  }
+  if (room.head_name && (!room.senior_name || room.head_name !== room.senior_name)) {
+    targets.push({ role: "هيد المبنى", name: room.head_name, phone: waNumber(room.head_mobile) });
+  }
+  return targets;
+}
+
+function shareTextFor(room) {
+  const origin = location.origin;
+  const token = encodeURIComponent(room.qr_token);
+  const session = state.board?.session || {};
+  const when = [session.session_name, session.exam_date].filter(Boolean).join(" — ");
+  return [
+    `كود حضور قاعة ${room.room_number} — ${room.building_name}`,
+    when,
+    "",
+    "افتح اللينك ده وهتلاقي الكود كبير تعرضه للمراقبين:",
+    `${origin}/qr.html?token=${token}`,
+    "",
+    "ولما تحتاج تبعت اللينك للمراقب نفسه:",
+    `${origin}/checkin.html?token=${token}`,
+  ]
+    .filter((line) => line !== undefined)
+    .join("\n");
+}
+
+function openExcuse(assignmentId) {
+  const row = (state.dashboard?.roster || []).find((item) => item.assignment_id === assignmentId);
+  if (!row) return;
+  state.excuse = { assignmentId, name: row.full_name, candidate: null, results: [] };
+  const meta = state.dashboard?.meta || {};
+  $("excuseTitle").textContent = `استبدال ${row.full_name}`;
+  $("excuseSub").textContent = `${meta.room_number || ""} — ${meta.building_name || ""}`;
+  $("excuseSearch").value = "";
+  $("excuseReason").value = "";
+  $("excuseResults").innerHTML = '<div class="empty">اكتب اسم أو رقم، والنتايج هتظهر هنا</div>';
+  $("excuseConfirmBtn").disabled = true;
+  $("excuseNote").textContent = "اللي اعتذر هيفضل في السجل، والبديل هيدخل مكانه في نفس القاعة.";
+  $("excuseModal").hidden = false;
+  $("excuseSearch").focus();
+}
+
+function closeExcuse() {
+  $("excuseModal").hidden = true;
+  state.excuse = null;
+}
+
+async function searchExcuse() {
+  const dash = state.dashboard;
+  if (!dash || !state.excuse) return;
+  const query = $("excuseSearch").value.trim();
+  if (query.length < 2) {
+    $("excuseResults").innerHTML = '<div class="empty">اكتب حرفين على الأقل</div>';
+    return;
+  }
+  const result = await api(
+    `/api/assignments/candidates?session_id=${dash.meta.session_id}&room_id=${dash.meta.room_id}&q=${encodeURIComponent(query)}`,
+  );
+  const list = result.candidates || [];
+  state.excuse.results = list;
+  $("excuseResults").innerHTML = list.length
+    ? list
+        .map(
+          (c, index) => `<button class="share-target" type="button" data-candidate="${index}">
+            <strong>${escapeHtml(c.full_name)}</strong>
+            <span dir="ltr">${escapeHtml(formatPhoneDisplay(c.mobile_normalized) || "بدون رقم")}</span>
+            <span>${c.current_room ? `دلوقتي في قاعة <span dir="ltr">${escapeHtml(c.current_room)}</span>` : "مش في قاعة في الجلسة دي"}</span>
+          </button>`,
+        )
+        .join("")
+    : '<div class="empty">مفيش حد بالاسم أو الرقم ده</div>';
+}
+
+async function confirmExcuse() {
+  const excuse = state.excuse;
+  if (!excuse?.candidate) return;
+  $("excuseConfirmBtn").disabled = true;
+  try {
+    await api("/api/assignments/excuse", {
+      method: "POST",
+      body: {
+        assignment_id: excuse.assignmentId,
+        replacement_proctor_id: excuse.candidate.proctor_id,
+        reason: $("excuseReason").value.trim(),
+      },
+    });
+    closeExcuse();
+    toast("تم الاستبدال", "ok");
+    await loadRoom();
+  } catch (err) {
+    $("excuseConfirmBtn").disabled = false;
+    toast(err.message, "error");
+  }
+}
+
+let excuseSearchTimer = null;
+$("excuseSearch").addEventListener("input", () => {
+  clearTimeout(excuseSearchTimer);
+  excuseSearchTimer = setTimeout(() => searchExcuse().catch((err) => toast(err.message, "error")), 250);
+});
+$("excuseResults").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-candidate]");
+  if (!button || !state.excuse) return;
+  const candidate = state.excuse.results[Number(button.dataset.candidate)];
+  if (!candidate) return;
+  state.excuse.candidate = candidate;
+  for (const item of $("excuseResults").querySelectorAll("button")) item.classList.remove("selected");
+  button.classList.add("selected");
+  $("excuseConfirmBtn").disabled = false;
+  $("excuseNote").textContent = candidate.current_room
+    ? `هيتسحب ${candidate.full_name} من قاعة ${candidate.current_room} ويقف مكان ${state.excuse.name}.`
+    : `${candidate.full_name} هيقف مكان ${state.excuse.name}.`;
+});
+$("excuseConfirmBtn").addEventListener("click", () => confirmExcuse());
+$("excuseCloseBtn").addEventListener("click", closeExcuse);
+
+function openShare(roomId) {
+  const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);
+  if (!room) return;
+  if (!room.qr_token) {
+    toast("القاعة لسه ما بدأتش، ابدأ الحضور الأول وبعدها ابعت الكود", "error");
+    return;
+  }
+  state.shareRoom = room;
+  $("shareTitle").textContent = `إرسال كود قاعة ${room.room_number}`;
+  $("shareSub").textContent = `${room.building_name} — اختار مين تبعتله`;
+  const targets = shareTargetsFor(room);
+  $("shareTargets").innerHTML = targets.length
+    ? targets
+        .map(
+          (target, index) => `<button class="share-target" type="button" data-target="${index}" ${target.phone ? "" : "disabled"}>
+            <strong>${escapeHtml(target.name)}</strong>
+            <span>${escapeHtml(target.role)}${target.phone ? ` — <span dir="ltr">${escapeHtml(formatPhoneDisplay(target.phone))}</span>` : ""}</span>
+            ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا. اطلب من مكتب الإدارة يضيفه، وبعدها ابعتله الكود.</span>'}
+          </button>`,
+        )
+        .join("")
+    : '<div class="empty">القاعة دي ملهاش سينيور أو هيد مسجل. اطلب من مكتب الإدارة يضيفهم، وبعدها ابعت الكود.</div>';
+  $("shareNote").textContent = "هيفتح واتساب على رقمه والرسالة جاهزة، انت بس تدوس إرسال.";
+  $("shareModal").hidden = false;
+}
+
+function closeShare() {
+  $("shareModal").hidden = true;
+  state.shareRoom = null;
+}
+
+function downloadRoomQr() {
+  const room = state.shareRoom;
+  if (!room?.qr_token) return;
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(holder);
+  const link = `${location.origin}/checkin.html?token=${encodeURIComponent(room.qr_token)}`;
+  new QRCode(holder, { text: link, width: 720, height: 720, correctLevel: QRCode.CorrectLevel.M });
+  const img = holder.querySelector("img") || holder.querySelector("canvas");
+  const href = img ? (img.tagName === "IMG" ? img.src : img.toDataURL("image/png")) : "";
+  holder.remove();
+  if (!href) {
+    toast("تعذر تجهيز صورة الكود", "error");
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = `qr-${room.building_name}-${room.room_number}.png`.replace(/\s+/g, "-");
+  a.click();
+}
+
+async function loadBoard() {
+  const sessionId = Number($("boardSession").value || 0);
+  if (!sessionId) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد جلسات متاحة</div>';
+    return;
+  }
+  try {
+    const data = await api(`/api/my-board?session_id=${sessionId}`);
+    state.board = data;
+    fillBoardBuildings();
+    renderBoard();
+    syncSeniorRoomOptions();
+  } catch (err) {
+    state.board = null;
+    $("boardScope").textContent = "—";
+    $("boardSummary").innerHTML = "";
+    $("boardGrid").innerHTML = `<div class="board-error">
+      <p>${escapeHtml(err.message || "تعذر تحميل لوحة القاعات")}</p>
+      <button class="btn secondary" type="button" data-retry="1">إعادة المحاولة</button>
+    </div>`;
+  }
+}
+
+function boardChip(label, value, tone = "") {
+  return `<span class="stat-chip ${tone}">${escapeHtml(label)}<strong>${Number(value) || 0}</strong></span>`;
+}
+
+function fillBoardBuildings() {
+  const select = $("boardBuilding");
+  if (!select) return;
+  const seen = new Map();
+  for (const room of state.board?.rooms || []) {
+    if (!seen.has(room.building_id)) seen.set(room.building_id, room.building_name);
+  }
+  const current = state.boardBuildingId;
+  select.innerHTML = '<option value="">كل المباني</option>' +
+    [...seen.entries()]
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ar"))
+      .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`)
+      .join("");
+  select.value = seen.has(Number(current)) || current === "" ? String(current) : "";
+  state.boardBuildingId = select.value;
+}
+
+function renderBoard() {
+  const d = state.board;
+  if (!d) return;
+  const scope = d.scope || {};
+  const totals = d.totals || {};
+  $("boardScope").textContent = scope.label
+    ? `${scope.label} — ${scope.room_count} قاعة${scope.building_count ? ` في ${scope.building_count} مبنى` : ""}`
+    : "—";
+  if (scope.label) $("userRole").textContent = scope.label;
+  $("boardSummary").innerHTML = [
+    boardChip("القاعات", totals.rooms),
+    boardChip("مفتوحة", totals.open, "ok"),
+    boardChip("لم تبدأ", totals.not_started, "warn"),
+    boardChip("مكلفون", totals.assigned),
+    boardChip("حاضر", totals.approved, "ok"),
+    boardChip("معلّق", totals.pending, "warn"),
+    boardChip("مرفوض", totals.rejected, "bad"),
+  ].join("");
+
+  const allRooms = d.rooms || [];
+  if (!allRooms.length) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات تحت حسابك في هذه الجلسة</div>';
+    return;
+  }
+  const query = state.boardQuery.trim().toLowerCase();
+  const buildingId = state.boardBuildingId;
+  const rooms = allRooms.filter((room) => {
+    if (buildingId && String(room.building_id) !== String(buildingId)) return false;
+    if (!query) return true;
+    return [room.room_number, room.floor_label, room.senior_name, room.building_name]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query));
+  });
+  if (!rooms.length) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات مطابقة للبحث</div>';
+    return;
+  }
+
+  $("boardGrid").innerHTML = rooms
+    .map((room) => {
+      const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
+      const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
+      const isControl = room.room_category === "CONTROL_ROOM";
+      const action = room.qr_open ? "عرض الكود" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
+      return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="قاعة ${escapeHtml(room.room_number)}">
+        <header>
+          <div class="room-name">${escapeHtml(room.room_number)}</div>
+          <span class="badge ${tone}">${label}</span>
+        </header>
+        <div class="room-sub">${escapeHtml(room.building_name)}${room.floor_label ? ` — ${escapeHtml(room.floor_label)}` : ""}${isControl ? " · غرفة تحكم" : ""}</div>
+        <div class="room-sub">${room.senior_name ? `السينيور: ${escapeHtml(room.senior_name)}` : "بدون سينيور معيّن"}</div>
+        <div class="room-stats">
+          <span>${Number(room.assigned) || 0} مكلّف</span>
+          <span class="ok">${Number(room.approved) || 0} حاضر</span>
+          <span class="warn">${Number(room.pending) || 0} معلّق</span>
+          <span class="bad">${Number(room.rejected) || 0} مرفوض</span>
+        </div>
+        <div class="room-actions">
+          <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
+          ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">إرسال الكود</button>` : ""}
+        </div>
+      </article>`;
+    })
+    .join("");
+}
+
+async function openBoardRoom(roomId) {
+  const sessionId = Number($("boardSession").value || 0);
+  if (!sessionId || !roomId) return;
+  $("sessionSelect").value = String(sessionId);
+  fillRoomSelect($("roomSelect"), sessionId);
+  const select = $("roomSelect");
+  if (!select.querySelector(`option[value="${roomId}"]`)) {
+    const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);
+    if (room) {
+      const opt = document.createElement("option");
+      opt.value = String(roomId);
+      opt.textContent = `${room.building_name} — ${room.room_number}`;
+      select.appendChild(opt);
+    }
+  }
+  select.value = String(roomId);
+  activateTab("attendance");
+  await loadRoom();
+}
+
+function printBoardQr() {
+  const rooms = (state.board?.rooms || []).filter((room) => room.qr_token);
+  if (!rooms.length) {
+    toast("لا توجد رموز QR مفتوحة لطباعتها", "error");
+    return;
+  }
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(holder);
+  const cells = rooms.map((room) => {
+    const box = document.createElement("div");
+    holder.appendChild(box);
+    const link = `${location.origin}/checkin.html?token=${encodeURIComponent(room.qr_token)}`;
+    let src = "";
+    if (typeof QRCode !== "undefined") {
+      new QRCode(box, { text: link, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+      const img = box.querySelector("img") || box.querySelector("canvas");
+      if (img) src = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
+    }
+    return `<div class="cell"><h2>${escapeHtml(room.building_name)} — ${escapeHtml(room.room_number)}</h2>
+      <p>${escapeHtml(state.board?.session?.session_name || "")}</p>
+      ${src ? `<img src="${src}" alt="QR">` : ""}</div>`;
+  });
+  holder.remove();
+  const w = window.open("", "_blank", "width=900,height=1000");
+  if (!w) {
+    toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+    return;
+  }
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR القاعات</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .cell{border:2px solid #111;border-radius:12px;padding:12px;text-align:center;page-break-inside:avoid}
+    h2{font-size:16px;margin:0 0 4px}p{margin:0 0 8px;color:#333;font-size:12px}img{width:200px;height:200px}</style></head>
+    <body>${cells.join("")}</body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
 }
 
 async function startAttendance() {
@@ -1025,7 +1479,7 @@ function renderAccounts() {
               <td><strong>${escapeHtml(s.full_name)}</strong> ${s.is_head ? `<span class="badge ok">Head</span>` : `<span class="badge">Senior</span>`}</td>
               <td class="mono">${escapeHtml(s.username)}</td>
               <td class="mono">${escapeHtml(s.password)}</td>
-              <td class="mono">${escapeHtml(s.mobile)}</td>
+              <td class="mono" dir="ltr">${escapeHtml(formatPhoneDisplay(s.mobile))}</td>
               <td>${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ")}</td>
             </tr>`,
             )
@@ -1072,7 +1526,7 @@ function printAccounts() {
             <td>${escapeHtml(s.full_name)} ${s.is_head ? "(Head)" : ""}</td>
             <td style="font-family:monospace">${escapeHtml(s.username)}</td>
             <td style="font-family:monospace">${escapeHtml(s.password)}</td>
-            <td style="font-family:monospace">${escapeHtml(s.mobile)}</td>
+            <td style="font-family:monospace" dir="ltr">${escapeHtml(formatPhoneDisplay(s.mobile))}</td>
             <td>${s.rooms.map((r) => escapeHtml(r.label)).join(" | ")}</td>
           </tr>`,
         )

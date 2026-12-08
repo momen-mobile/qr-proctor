@@ -2882,7 +2882,7 @@ async function deletePsRow(assignmentId, name) {
     icon: "🗑️",
     tone: "danger",
     title: "Remove from Sheet",
-    subtitle: `${name || "This row"} — Remove this person from this sheet?`,
+    subtitle: `${name ? `${name} — ` : ""}${t("Remove this person from this sheet?")}`,
     confirmText: "Remove",
     confirmTone: "danger",
   });

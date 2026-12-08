@@ -30,7 +30,8 @@ export async function onRequestGet({ request, env }) {
             AND sra.is_active = TRUE
         )
         GROUP BY es.id, ex.name
-        ORDER BY es.exam_date DESC, es.session_code
+        HAVING COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') > 0
+        ORDER BY COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') DESC, es.exam_date ASC, es.id ASC
       `;
     } else {
       sessions = await sql`
@@ -42,7 +43,8 @@ export async function onRequestGet({ request, env }) {
         JOIN examinations ex ON ex.id = es.examination_id
         LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
         GROUP BY es.id, ex.name
-        ORDER BY es.exam_date DESC, es.session_code
+        HAVING COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') > 0
+        ORDER BY COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') DESC, es.exam_date ASC, es.id ASC
       `;
     }
 

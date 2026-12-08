@@ -201,6 +201,14 @@ async function enterApp() {
     el.hidden = !isAdmin;
   });
   await Promise.all([loadLookups(), loadBoard()]);
+  if (!window._boardAutoPoll) {
+    window._boardAutoPoll = setInterval(() => {
+      const boardActive = document.getElementById("panel-board")?.classList.contains("active");
+      if (boardActive && !document.hidden && state.user) {
+        loadBoard().catch(() => {});
+      }
+    }, 20000);
+  }
   // Heavy tabs (accounts, print-sheets, replacements, import batches) lazy-load on first visit for fast startup.
 }
 
@@ -439,6 +447,16 @@ function bindEvents() {
       renderPrintSidebar();
     });
     $("psCentersList").addEventListener("click", (e) => {
+      const personItem = e.target.closest("[data-ps-jump]");
+      if (personItem) {
+        const ps = ensurePsState();
+        ps.buildingId = Number(personItem.dataset.psBuilding);
+        ps.cat = personItem.dataset.psCat || "EST1";
+        ps.sheetKey = personItem.dataset.psJump || "ALL";
+        renderPrintSidebar();
+        renderPrintWorkspace();
+        return;
+      }
       const item = e.target.closest("[data-ps-center]");
       if (!item) return;
       selectPrintCenter(Number(item.dataset.psCenter));
@@ -447,7 +465,7 @@ function bindEvents() {
       const tab = e.target.closest("[data-ps-cat]");
       if (!tab) return;
       state.ps.cat = tab.dataset.psCat;
-      state.ps.sheetKey = null;
+      state.ps.sheetKey = "ALL";
       renderPrintWorkspace();
     });
     $("psSheetTabs").addEventListener("click", (e) => {
@@ -1887,11 +1905,11 @@ async function loadPrintSheets() {
 function getFilteredPrintCenters() {
   const ps = ensurePsState();
   const q = ($("psSearch")?.value || "").trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
   const f = ps.filter || "ALL";
   return ps.centers.filter((c) => {
     if (f === "EST1_2" && !(c.hasEst1 && c.hasEst2)) return false;
-    if (f === "EST1_ONLY" && !(c.hasEst1 && !c.hasEst2)) return false;
-    if (f === "EST2_ONLY" && !(c.hasEst2 && !c.hasEst1)) return false;
+    if (f === "EST1_ONLY" && !(c.hasEst1 && !c.hasEst2 && !c.hasAssn)) return false;
     if (f === "ASSN" && !c.hasAssn) return false;
     if (!q) return true;
     return (
@@ -1901,7 +1919,11 @@ function getFilteredPrintCenters() {
         (s) =>
           s.sheet_name.toLowerCase().includes(q) ||
           (s.senior_name || "").toLowerCase().includes(q) ||
-          s.rows.some((r) => r.name.toLowerCase().includes(q)),
+          s.rows.some((r) => {
+            if (r.name.toLowerCase().includes(q) || (r.ptype || "").toLowerCase().includes(q) || (r.room || "").toLowerCase().includes(q)) return true;
+            if (qDigits.length >= 3 && String(r.mobile || "").replace(/\D/g, "").replace(/^0+/, "").includes(qDigits)) return true;
+            return false;
+          }),
       )
     );
   });
@@ -1911,6 +1933,8 @@ function renderPrintSidebar() {
   const ps = ensurePsState();
   const listEl = $("psCentersList");
   if (!listEl) return;
+  const q = ($("psSearch")?.value || "").trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
   const filtered = getFilteredPrintCenters();
   $("psCenterCount").textContent = `${filtered.length} Centers`;
 
@@ -1919,7 +1943,7 @@ function renderPrintSidebar() {
     return;
   }
 
-  listEl.innerHTML = filtered
+  let html = filtered
     .map((c) => {
       const active = c.building_id === ps.buildingId ? "active" : "";
       const badges = [
@@ -1939,12 +1963,58 @@ function renderPrintSidebar() {
       `;
     })
     .join("");
+
+  if (q) {
+    const matches = [];
+    for (const c of filtered) {
+      for (const s of c.sheets) {
+        for (const r of s.rows) {
+          const mobDigits = String(r.mobile || "").replace(/\D/g, "").replace(/^0+/, "");
+          const hit =
+            r.name.toLowerCase().includes(q) ||
+            (r.ptype || "").toLowerCase().includes(q) ||
+            (r.room || "").toLowerCase().includes(q) ||
+            (qDigits.length >= 3 && mobDigits.includes(qDigits));
+          if (hit) {
+            matches.push({
+              building_id: c.building_id,
+              building_name: c.building_name,
+              cat: s.cat,
+              sheet_key: s.key,
+              sheet_name: s.sheet_name,
+              name: r.name,
+              ptype: r.ptype,
+              room: r.room,
+            });
+          }
+          if (matches.length >= 30) break;
+        }
+        if (matches.length >= 30) break;
+      }
+      if (matches.length >= 30) break;
+    }
+    if (matches.length) {
+      html += `<div class="ps-matches-hdr">Matching Staff (${matches.length})</div>`;
+      html += matches
+        .map(
+          (m) => `
+          <button type="button" class="ps-person-match" data-ps-jump="${escapeHtml(m.sheet_key)}" data-ps-building="${m.building_id}" data-ps-cat="${m.cat}">
+            <div class="ps-pm-name">${escapeHtml(m.name)}</div>
+            <div class="ps-pm-meta">${escapeHtml(m.building_name)} • ${escapeHtml(m.sheet_name)} • ${escapeHtml(m.room)}</div>
+          </button>
+        `,
+        )
+        .join("");
+    }
+  }
+
+  listEl.innerHTML = html;
 }
 
 function selectPrintCenter(buildingId) {
   const ps = ensurePsState();
   ps.buildingId = buildingId;
-  ps.sheetKey = null;
+  ps.sheetKey = "ALL";
   renderPrintSidebar();
   renderPrintWorkspace();
 }
@@ -1985,7 +2055,7 @@ function renderPrintWorkspace(printAllCenter = false) {
 
   const activeCatSheets = cats.find((c) => c.key === ps.cat)?.sheets || [];
   if (ps.sheetKey !== "ALL" && (!ps.sheetKey || !activeCatSheets.some((s) => s.key === ps.sheetKey))) {
-    ps.sheetKey = activeCatSheets[0]?.key || null;
+    ps.sheetKey = activeCatSheets.length > 1 ? "ALL" : (activeCatSheets[0]?.key || null);
   }
 
   const allTab = activeCatSheets.length > 1

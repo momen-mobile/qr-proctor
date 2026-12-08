@@ -49,7 +49,9 @@ function readSheetPeople(file) {
       const name = String(row[1] || "").trim();
       if (!name) continue;
       const type = String(row[2] || "").trim();
-      if (!/senior/i.test(type)) continue;
+      // A head of building is a senior row in the database, and the sheets list
+      // him as a "Head" person row with his own mobile.
+      if (!/senior|head/i.test(type)) continue;
       people.push({ name, type, mobile: normaliseMobile(row[3]) });
     }
   }

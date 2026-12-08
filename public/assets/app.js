@@ -732,7 +732,7 @@ function openShare(roomId) {
           (target, index) => `<button class="share-target" type="button" data-target="${index}" ${target.phone ? "" : "disabled"}>
             <strong>${escapeHtml(target.name)}</strong>
             <span>${escapeHtml(target.role)}${target.phone ? ` — ${escapeHtml(target.phone)}` : ""}</span>
-            ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا، فمش هينفع تبعتله من هنا. اطلب من مكتب الإدارة يضيف رقمه، وبعدها ابعتله الكود.</span>'}
+            ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا. اطلب من مكتب الإدارة يضيفه، وبعدها ابعتله الكود.</span>'}
           </button>`,
         )
         .join("")

@@ -15,6 +15,7 @@ import {
 
 loadLocalEnv();
 const apply = process.argv.includes("--apply");
+const clean = process.argv.includes("--clean");
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   console.error("DATABASE_URL is required.");
@@ -54,6 +55,24 @@ try {
   const adminId = adminRes.rows[0]?.id || 1;
   const examRes = await client.query("SELECT id FROM examinations ORDER BY id ASC LIMIT 1");
   const examId = examRes.rows[0]?.id || 1;
+
+  if (clean) {
+    await client.query(`
+      TRUNCATE TABLE
+        attendance_records,
+        attendance_sessions,
+        qr_token_scans,
+        qr_tokens,
+        replacement_requests,
+        board_short_links,
+        proctor_assignments,
+        senior_room_assignments,
+        rooms,
+        buildings
+      RESTART IDENTITY CASCADE
+    `);
+    console.log("Clean reset: truncated buildings, rooms, assignments, and attendance tables.");
+  }
 
   // 1. Sessions
   const sessRes = await client.query("SELECT id, session_code, exam_date::text AS exam_date FROM examination_sessions");
@@ -164,8 +183,9 @@ try {
   }
 
   // 3. Buildings (28 exact centers)
-  const bRes = await client.query("SELECT id, name FROM buildings");
+  const bRes = await client.query("SELECT id, name, code FROM buildings");
   const bIdByNorm = new Map(bRes.rows.map((b) => [normLoose(b.name), b.id]));
+  const usedBuildingCodes = new Set(bRes.rows.map((b) => b.code).filter(Boolean));
   const activeBuildingIds = [];
   const buildingUpdates = [];
 
@@ -178,7 +198,11 @@ try {
 
     let bId = bIdByNorm.get(normLoose(cName));
     if (!bId) {
-      const code = cName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24) || "BLDG";
+      const base = cName.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24) || "BLDG";
+      let code = base;
+      let idx = 2;
+      while (usedBuildingCodes.has(code)) code = `${base.slice(0, 21)}_${idx++}`;
+      usedBuildingCodes.add(code);
       const ins = await client.query(
         `INSERT INTO buildings (code, name, head_of_building_name, head_senior_proctor_id, is_active)
          VALUES ($1, $2, $3, $4, TRUE) RETURNING id`,

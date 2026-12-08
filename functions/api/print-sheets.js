@@ -1,5 +1,6 @@
 import { getSql, jsonResponse } from "../../lib/db.mjs";
-import { errorResponse, requireUser } from "../../lib/http.mjs";
+import { errorResponse, readJson, requireInt, requireText, requireUser } from "../../lib/http.mjs";
+import { normalizeEgyptianMobile, normalizeName } from "../../lib/excel_importer.mjs";
 import { ensureBoardShortLinks, issueSeniorBoardToken } from "../../lib/security.mjs";
 
 /**
@@ -43,6 +44,7 @@ export async function onRequestGet({ request, env }) {
              r.room_category,
              COALESCE(sra_sp.id, pa.senior_proctor_id, b.head_senior_proctor_id) AS responsible_senior_id,
              COALESCE(sra_sp.full_name, pa_sp.full_name, sph.full_name, '') AS responsible_senior_name,
+             pa.id AS assignment_id,
              p.id AS proctor_id,
              p.full_name,
              pa.role_in_room AS ptype,
@@ -111,6 +113,7 @@ export async function onRequestGet({ request, env }) {
         });
       }
       sheetMap.get(key).rows.push({
+        assignment_id: r.assignment_id,
         proctor_id: r.proctor_id,
         room_id: r.room_id,
         name: r.full_name,
@@ -150,6 +153,194 @@ export async function onRequestGet({ request, env }) {
       sessions,
       sheets,
     });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
+async function ensureRoomForSheet(sql, buildingId, roomNumber, sheetName, ptype, isAssn) {
+  const isCtrl =
+    String(sheetName || "").toLowerCase().includes("control") ||
+    ["head", "coordinator", "doctor", "security", "nanny", "nannies", "control room assistant"].includes(
+      String(ptype || "").toLowerCase(),
+    );
+  const roomCat = isAssn ? "ASSN_ROOM" : isCtrl ? "CONTROL_ROOM" : "EXAM_ROOM";
+  const rows = await sql`
+    INSERT INTO rooms (building_id, room_number, floor_label, room_category, is_active)
+    VALUES (${buildingId}, ${roomNumber}, ${sheetName}, ${roomCat}, TRUE)
+    ON CONFLICT (building_id, room_number, floor_label)
+    DO UPDATE SET room_category = EXCLUDED.room_category, is_active = TRUE
+    RETURNING id
+  `;
+  return rows[0].id;
+}
+
+/**
+ * PATCH /api/print-sheets
+ * Edit a row in the paper register and persist to PostgreSQL.
+ */
+export async function onRequestPatch({ request, env }) {
+  try {
+    const sql = getSql(env);
+    await requireUser(request, sql, { roles: ["ADMIN"], requireCsrf: true });
+    const body = await readJson(request);
+    const assignmentId = requireInt(body.assignment_id, "assignment_id");
+    const fullName = requireText(body.name, "name", { min: 2, max: 160 });
+    const ptype = String(body.ptype || "Proctor").trim().slice(0, 80) || "Proctor";
+    const roomNum = requireText(body.room, "room", { min: 1, max: 80 });
+    const ipep = String(body.ipep || "").trim().slice(0, 20) || null;
+    const mob = normalizeEgyptianMobile(body.mobile || "");
+
+    const existing = await sql`
+      SELECT pa.id, pa.proctor_id, pa.building_id, pa.session_id, pa.senior_proctor_id,
+             r.floor_label, r.room_category
+      FROM proctor_assignments pa
+      JOIN rooms r ON r.id = pa.room_id
+      WHERE pa.id = ${assignmentId}
+      LIMIT 1
+    `;
+    if (existing.length === 0) return jsonResponse({ error: "Assignment not found" }, 404);
+    const cur = existing[0];
+
+    await sql`
+      UPDATE proctors
+      SET full_name = ${fullName},
+          normalized_name = ${normalizeName(fullName)},
+          mobile_raw = ${body.mobile || null},
+          mobile_normalized = ${mob.primary},
+          mobile_secondary = ${mob.secondary},
+          mobile_status = ${mob.status},
+          default_role_type = ${ptype},
+          affiliation_type = ${ipep}
+      WHERE id = ${cur.proctor_id}
+    `;
+
+    const sheetName = cur.floor_label || "Sheet";
+    const newRoomId = await ensureRoomForSheet(
+      sql,
+      cur.building_id,
+      roomNum,
+      sheetName,
+      ptype,
+      cur.room_category === "ASSN_ROOM",
+    );
+
+    await sql`
+      UPDATE proctor_assignments
+      SET room_id = ${newRoomId},
+          role_in_room = ${ptype},
+          affiliation_type = ${ipep}
+      WHERE id = ${assignmentId}
+    `;
+
+    if (cur.senior_proctor_id) {
+      await sql`
+        INSERT INTO senior_room_assignments (session_id, building_id, room_id, senior_proctor_id, is_active)
+        SELECT ${cur.session_id}, ${cur.building_id}, ${newRoomId}, ${cur.senior_proctor_id}, TRUE
+        WHERE NOT EXISTS (
+          SELECT 1 FROM senior_room_assignments
+          WHERE session_id = ${cur.session_id} AND room_id = ${newRoomId} AND senior_proctor_id = ${cur.senior_proctor_id} AND is_active = TRUE
+        )
+      `;
+    }
+
+    return jsonResponse({ ok: true, assignment_id: assignmentId });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
+/**
+ * POST /api/print-sheets
+ * Add a new row to a sheet and persist to PostgreSQL.
+ */
+export async function onRequestPost({ request, env }) {
+  try {
+    const sql = getSql(env);
+    const user = await requireUser(request, sql, { roles: ["ADMIN"], requireCsrf: true });
+    const body = await readJson(request);
+    const buildingId = requireInt(body.building_id, "building_id");
+    const sessionId = requireInt(body.session_id, "session_id");
+    const sheetName = requireText(body.sheet_name, "sheet_name", { min: 1, max: 120 });
+    const fullName = requireText(body.name, "name", { min: 2, max: 160 });
+    const ptype = String(body.ptype || "Proctor").trim().slice(0, 80) || "Proctor";
+    const roomNum = requireText(body.room, "room", { min: 1, max: 80 });
+    const ipep = String(body.ipep || "").trim().slice(0, 20) || null;
+    const seniorId = body.senior_id ? Number(body.senior_id) : null;
+    const mob = normalizeEgyptianMobile(body.mobile || "");
+    const normName = normalizeName(fullName);
+
+    let proctorRows = await sql`
+      SELECT id FROM proctors WHERE normalized_name = ${normName} AND is_active = TRUE LIMIT 1
+    `;
+    let proctorId;
+    if (proctorRows.length === 0) {
+      const pIns = await sql`
+        INSERT INTO proctors (full_name, normalized_name, mobile_raw, mobile_normalized, mobile_secondary, mobile_status, default_role_type, affiliation_type)
+        VALUES (${fullName}, ${normName}, ${body.mobile || null}, ${mob.primary}, ${mob.secondary}, ${mob.status}, ${ptype}, ${ipep})
+        RETURNING id
+      `;
+      proctorId = pIns[0].id;
+    } else {
+      proctorId = proctorRows[0].id;
+    }
+
+    const roomId = await ensureRoomForSheet(
+      sql,
+      buildingId,
+      roomNum,
+      sheetName,
+      ptype,
+      sheetName.toLowerCase().includes("assn"),
+    );
+
+    const ins = await sql`
+      INSERT INTO proctor_assignments (
+        session_id, building_id, room_id, proctor_id, senior_proctor_id,
+        role_in_room, affiliation_type, source_file, source_sheet, status, created_by_user_id
+      ) VALUES (
+        ${sessionId}, ${buildingId}, ${roomId}, ${proctorId}, ${seniorId},
+        ${ptype}, ${ipep}, 'MANUAL_PRINT_SHEET', ${sheetName}, 'ACTIVE', ${user.id}
+      )
+      RETURNING id
+    `;
+
+    if (seniorId) {
+      await sql`
+        INSERT INTO senior_room_assignments (session_id, building_id, room_id, senior_proctor_id, is_active, assigned_by_user_id)
+        SELECT ${sessionId}, ${buildingId}, ${roomId}, ${seniorId}, TRUE, ${user.id}
+        WHERE NOT EXISTS (
+          SELECT 1 FROM senior_room_assignments
+          WHERE session_id = ${sessionId} AND room_id = ${roomId} AND senior_proctor_id = ${seniorId} AND is_active = TRUE
+        )
+      `;
+    }
+
+    return jsonResponse({ ok: true, assignment_id: ins[0].id }, 201);
+  } catch (err) {
+    return errorResponse(err);
+  }
+}
+
+/**
+ * DELETE /api/print-sheets
+ * Remove (cancel) a row from the paper register in PostgreSQL.
+ */
+export async function onRequestDelete({ request, env }) {
+  try {
+    const sql = getSql(env);
+    await requireUser(request, sql, { roles: ["ADMIN"], requireCsrf: true });
+    const body = await readJson(request);
+    const assignmentId = requireInt(body.assignment_id, "assignment_id");
+
+    const updated = await sql`
+      UPDATE proctor_assignments
+      SET status = 'CANCELLED'
+      WHERE id = ${assignmentId} AND status = 'ACTIVE'
+      RETURNING id
+    `;
+    if (updated.length === 0) return jsonResponse({ error: "Assignment not found" }, 404);
+    return jsonResponse({ ok: true, assignment_id: assignmentId });
   } catch (err) {
     return errorResponse(err);
   }

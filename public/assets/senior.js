@@ -161,10 +161,12 @@
     const sf = (state.sheetFilter || "").trim().toLowerCase();
 
     const banner = $("sheetFilterBanner");
+    const showAllBtn = $("showAllSheetsBtn");
     if (banner) {
       if (sf) {
         $("sheetFilterText").textContent = `عرض الدور الممسوح فقط: ${state.sheetFilter}`;
         banner.hidden = false;
+        if (showAllBtn) showAllBtn.hidden = !Boolean(d.person?.is_head);
       } else {
         banner.hidden = true;
       }

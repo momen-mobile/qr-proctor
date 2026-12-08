@@ -463,6 +463,28 @@ function bindEvents() {
     });
     $("printCurrentSheetBtn").addEventListener("click", () => triggerPaperPrint("SHEET"));
     $("printCenterSheetsBtn").addEventListener("click", () => triggerPaperPrint("CENTER"));
+    if ($("printSheetsAddBtn")) {
+      $("printSheetsAddBtn").addEventListener("click", () => openPsRowModal(null));
+    }
+    $("printSheetsWrapper").addEventListener("click", (e) => {
+      const editBtn = e.target.closest("[data-ps-edit]");
+      if (editBtn) {
+        const payload = JSON.parse(decodeURIComponent(editBtn.dataset.psEdit || "{}"));
+        openPsRowModal(payload);
+        return;
+      }
+      const delBtn = e.target.closest("[data-ps-del]");
+      if (delBtn) {
+        const assignmentId = Number(delBtn.dataset.psDel);
+        const name = delBtn.dataset.psName || "";
+        deletePsRow(assignmentId, name);
+      }
+    });
+  }
+  if ($("psRowModal")) {
+    $("psRowCloseBtn").addEventListener("click", () => { $("psRowModal").hidden = true; });
+    $("psRowModal").addEventListener("click", (e) => { if (e.target.id === "psRowModal") $("psRowModal").hidden = true; });
+    $("psRowForm").addEventListener("submit", savePsRowForm);
   }
 
   const accountsContent = $("accountsContent");
@@ -2044,6 +2066,14 @@ function buildPaperRegisterPages(sheets) {
           const mob = formatPhoneDisplay(row.mobile || "");
           const span = spans[idx];
           const roomTd = span > 0 ? `<td class="col-room" rowspan="${span}">${escapeHtml(row.room || "")}</td>` : "";
+          const editPayload = encodeURIComponent(JSON.stringify({
+            assignment_id: row.assignment_id,
+            name: row.name,
+            ptype: row.ptype,
+            mobile: mob || row.mobile || "",
+            ipep: row.ipep || "",
+            room: row.room || "",
+          }));
           return `
             <tr class="${rowCls}">
               <td class="col-no">${absIdx}</td>
@@ -2055,7 +2085,15 @@ function buildPaperRegisterPages(sheets) {
               <td class="col-sig"><div class="sig-line"></div></td>
               <td class="col-time">__ : __</td>
               <td class="col-sig"><div class="sig-line"></div></td>
-              <td class="col-time">__ : __</td>
+              <td class="col-time td-actions-anchor">
+                <div class="td-time-wrap">
+                  <span>__ : __</span>
+                  <div class="row-actions-bar no-print">
+                    <button type="button" class="row-act-btn row-edit-btn" title="تعديل" data-ps-edit="${editPayload}">✏️</button>
+                    <button type="button" class="row-act-btn row-del-btn" title="حذف" data-ps-del="${row.assignment_id}" data-ps-name="${escapeHtml(row.name)}">×</button>
+                  </div>
+                </div>
+              </td>
             </tr>
           `;
         })
@@ -2124,6 +2162,78 @@ function triggerPaperPrint(mode) {
       setTimeout(() => renderPrintWorkspace(false), 300);
     }
   }, 220);
+}
+
+let psEditContext = null;
+
+function openPsRowModal(row) {
+  const ps = ensurePsState();
+  const center = ps.centers.find((c) => c.building_id === ps.buildingId);
+  const sheet = center?.sheets.find((s) => s.key === ps.sheetKey) || center?.sheets[0];
+  if (!sheet) return toast("اختر شيتًا أولًا", "error");
+
+  if (row && row.assignment_id) {
+    psEditContext = { mode: "EDIT", assignment_id: row.assignment_id };
+    $("psRowModalTitle").textContent = "تعديل بيانات الفرد";
+    $("psRowName").value = row.name || "";
+    $("psRowType").value = row.ptype || "Proctor";
+    $("psRowRoom").value = row.room || "";
+    $("psRowMobile").value = row.mobile || "";
+    $("psRowIpep").value = row.ipep || "";
+  } else {
+    psEditContext = {
+      mode: "ADD",
+      building_id: sheet.building_id,
+      session_id: sheet.session_id,
+      sheet_name: sheet.sheet_name,
+      senior_id: sheet.senior_id || null,
+    };
+    $("psRowModalTitle").textContent = `إضافة فرد إلى ${sheet.sheet_name}`;
+    $("psRowName").value = "";
+    $("psRowType").value = "Proctor";
+    $("psRowRoom").value = sheet.rows[0]?.room || sheet.sheet_name;
+    $("psRowMobile").value = "";
+    $("psRowIpep").value = "EP";
+  }
+  $("psRowModal").hidden = false;
+}
+
+async function savePsRowForm(e) {
+  e.preventDefault();
+  if (!psEditContext) return;
+  const btn = $("psRowSaveBtn");
+  btn.disabled = true;
+  try {
+    const payload = {
+      ...psEditContext,
+      name: $("psRowName").value.trim(),
+      ptype: $("psRowType").value.trim(),
+      room: $("psRowRoom").value.trim(),
+      mobile: $("psRowMobile").value.trim(),
+      ipep: $("psRowIpep").value.trim(),
+    };
+    const method = psEditContext.mode === "EDIT" ? "PATCH" : "POST";
+    await api("/api/print-sheets", { method, body: payload });
+    $("psRowModal").hidden = true;
+    toast(psEditContext.mode === "EDIT" ? "تم تعديل البيانات وحفظها" : "تمت إضافة الفرد للشيت", "ok");
+    await loadPrintSheets();
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function deletePsRow(assignmentId, name) {
+  if (!assignmentId) return;
+  if (!confirm(`هل تريد حذف "${name}" من هذا الشيت؟`)) return;
+  try {
+    await api("/api/print-sheets", { method: "DELETE", body: { assignment_id: assignmentId } });
+    toast("تم الحذف من الشيت وقاعدة البيانات", "ok");
+    await loadPrintSheets();
+  } catch (err) {
+    toast(err.message, "error");
+  }
 }
 
 window.addEventListener("beforeunload", stopQrTimer);

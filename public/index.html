@@ -339,6 +339,7 @@
                 <div id="psCenterMeta" class="ps-center-meta">—</div>
               </div>
               <div class="btn-row">
+                <button id="printSheetsAddBtn" class="btn small secondary" type="button">➕ إضافة فرد</button>
                 <button id="printSheetsReloadBtn" class="btn secondary small" type="button">🔄 تحديث من DB</button>
                 <button id="printCurrentSheetBtn" class="btn teal" type="button">🖨️ Print Current Sheet</button>
                 <button id="printCenterSheetsBtn" class="btn" type="button" style="background:#0f172a">🖨️ Print Whole Center</button>
@@ -434,6 +435,41 @@
         <button id="seniorQrDownloadBtn" class="btn ghost" type="button">تحميل صورة QR</button>
         <button id="seniorQrCloseBtn" class="btn secondary" type="button">إغلاق</button>
       </div>
+    </div>
+  </div>
+
+  <div id="psRowModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2 id="psRowModalTitle">تعديل بيانات الفرد</h2>
+      <p class="card-sub" id="psRowModalSub">التعديل يُحفظ مباشرة في قاعدة البيانات وينعكس على الشيت والـ QR</p>
+      <form id="psRowForm">
+        <div class="field">
+          <label for="psRowName">الاسم</label>
+          <input id="psRowName" type="text" required maxlength="160">
+        </div>
+        <div class="grid two">
+          <div class="field">
+            <label for="psRowType">الدور (Proctor Type)</label>
+            <input id="psRowType" type="text" required maxlength="80" placeholder="Proctor / Senior / Roaming / Head">
+          </div>
+          <div class="field">
+            <label for="psRowRoom">القاعة (Room)</label>
+            <input id="psRowRoom" type="text" required maxlength="80">
+          </div>
+          <div class="field">
+            <label for="psRowMobile">الموبايل</label>
+            <input id="psRowMobile" type="text" maxlength="40" dir="ltr">
+          </div>
+          <div class="field">
+            <label for="psRowIpep">IP / EP</label>
+            <input id="psRowIpep" type="text" maxlength="20" placeholder="IP / EP">
+          </div>
+        </div>
+        <div class="btn-row" style="margin-top:14px">
+          <button id="psRowSaveBtn" class="btn teal" type="submit">حفظ في الداتا بيز</button>
+          <button id="psRowCloseBtn" class="btn ghost" type="button">إلغاء</button>
+        </div>
+      </form>
     </div>
   </div>
 

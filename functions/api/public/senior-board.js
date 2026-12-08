@@ -261,9 +261,9 @@ export async function onRequestPost({ request, env }) {
     let attendanceSessionId;
     if (attSessRows.length === 0) {
       const inserted = await sql`
-        INSERT INTO attendance_sessions (session_id, building_id, room_id, opened_by_user_id, status, opened_at)
-        VALUES (${sessionId}, ${buildingId}, ${roomId}, ${sp.user_id}, 'OPEN', NOW())
-        ON CONFLICT (session_id, room_id) DO UPDATE SET status = 'OPEN'
+        INSERT INTO attendance_sessions (session_id, building_id, room_id, senior_proctor_id, opened_by_user_id, status, opened_at)
+        VALUES (${sessionId}, ${buildingId}, ${roomId}, ${sp.senior_proctor_id}, ${sp.user_id}, 'OPEN', NOW())
+        ON CONFLICT (session_id, room_id) DO UPDATE SET status = 'OPEN', senior_proctor_id = COALESCE(attendance_sessions.senior_proctor_id, EXCLUDED.senior_proctor_id)
         RETURNING id
       `;
       attendanceSessionId = inserted[0].id;
@@ -313,9 +313,10 @@ export async function onRequestPost({ request, env }) {
     }
 
     await sql`
-      INSERT INTO audit_logs (actor_user_id, action_type, entity_type, entity_id, details_json, ip_address)
+      INSERT INTO audit_logs (actor_user_id, actor_role, action_type, entity_type, entity_id, details_json, ip_address)
       VALUES (
         ${sp.user_id},
+        ${sp.role || "SENIOR"},
         'SENIOR_MAGIC_ATTENDANCE',
         'ROOM',
         ${roomId},

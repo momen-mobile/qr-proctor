@@ -640,6 +640,22 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
 .col-sig { width: 14.5%; text-align: center; vertical-align: bottom !important; padding-bottom: 2mm !important; }
 .col-time { width: 6.5%; text-align: center; color: #64748b; font-size: 8pt !important; }
 .sig-line { width: 86%; margin: 0 auto; border-bottom: 1px solid #64748b; }
+.register-table td.td-actions-anchor { overflow: visible !important; }
+.td-time-wrap { position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
+.row-actions-bar {
+  position: absolute; right: -4px; top: 50%; transform: translateY(-50%);
+  display: flex; gap: 3px; opacity: 0; pointer-events: none;
+  transition: opacity .12s ease; z-index: 5;
+}
+.register-table tbody tr:hover .row-actions-bar { opacity: 1; pointer-events: auto; }
+.row-act-btn {
+  width: 22px; height: 22px; border-radius: 5px; border: 1px solid #cbd5e1;
+  background: #fff; color: #0f172a; font-size: 12px; font-weight: 700;
+  display: grid; place-items: center; padding: 0; box-shadow: 0 2px 6px rgba(15, 23, 42, .12);
+}
+.row-edit-btn:hover { background: #eff6ff; border-color: #3b82f6; }
+.row-del-btn { color: #b91c1c; }
+.row-del-btn:hover { background: #fee2e2; border-color: #ef4444; }
 
 .bottom-footer {
   display: flex; justify-content: space-between; align-items: center;
@@ -652,7 +668,7 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
     margin: 0 !important; padding: 0 !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  .topbar, .tabs, .no-print, .toast, .modal, .ps-sidebar, .ps-topbar, .ps-tabs-bar { display: none !important; }
+  .topbar, .tabs, .no-print, .toast, .modal, .ps-sidebar, .ps-topbar, .ps-tabs-bar, .row-actions-bar { display: none !important; }
   .main, .panel, .ps-dashboard, .ps-workspace, .ps-wrapper, .pages-wrapper {
     display: block !important; width: 100% !important; max-width: none !important;
     margin: 0 !important; padding: 0 !important; overflow: visible !important;

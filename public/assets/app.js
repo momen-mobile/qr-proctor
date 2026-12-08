@@ -126,29 +126,126 @@ function renderSelectOptions(el, options, preferredValue = "") {
   }
 }
 
-function attachSelectSearch(el) {
-  if (!el || el.dataset.searchAttached === "1") return;
-  el.dataset.searchAttached = "1";
-  const input = document.createElement("input");
-  input.type = "search";
-  input.className = "select-search";
-  input.placeholder = "Search list...";
-  input.setAttribute("aria-label", "Search list");
-  el.parentNode.insertBefore(input, el);
-  el._searchInput = input;
+const SEARCHABLE_SELECT_IDS = new Set([
+  "roomSelect",
+  "reassignProctor",
+  "reassignRoom",
+  "replacementRoom",
+  "replacementProctor",
+  "reportBuilding",
+  "reportRoom",
+  "reportSenior",
+  "accountsBuilding",
+]);
 
-  input.addEventListener("input", () => {
+function syncSearchSelect(el) {
+  if (!el || !el._sselect) return;
+  const { trigger, renderMenu } = el._sselect;
+  const selected = el.options[el.selectedIndex];
+  trigger.querySelector(".sselect-label").textContent = selected ? selected.textContent : "Select...";
+  if (!el._sselect.menu.hidden) renderMenu();
+}
+
+function attachSelectSearch(el) {
+  if (!el || !SEARCHABLE_SELECT_IDS.has(el.id) || el.dataset.searchAttached === "1") return;
+  el.dataset.searchAttached = "1";
+
+  const wrap = document.createElement("div");
+  wrap.className = "sselect";
+  el.parentNode.insertBefore(wrap, el);
+  el.classList.add("sselect-native");
+  el.tabIndex = -1;
+  wrap.appendChild(el);
+
+  const trigger = document.createElement("button");
+  trigger.type = "button";
+  trigger.className = "sselect-trigger";
+  trigger.innerHTML = `<span class="sselect-label">—</span><span class="sselect-arrow">▾</span>`;
+  wrap.appendChild(trigger);
+
+  const menu = document.createElement("div");
+  menu.className = "sselect-menu";
+  menu.hidden = true;
+
+  const searchInput = document.createElement("input");
+  searchInput.type = "search";
+  searchInput.className = "sselect-search";
+  searchInput.placeholder = t("Search list...");
+  searchInput.setAttribute("aria-label", "Search");
+  menu.appendChild(searchInput);
+
+  const list = document.createElement("div");
+  list.className = "sselect-list";
+  menu.appendChild(list);
+  wrap.appendChild(menu);
+
+  function renderMenu() {
+    const q = searchInput.value.trim().toLowerCase();
     const all = el._allOptions || [];
-    const q = input.value.trim().toLowerCase();
-    const prev = el.value;
-    const filtered = q
-      ? all.filter((o) => o.value === "" || o.label.toLowerCase().includes(q))
-      : all;
-    renderSelectOptions(el, filtered, prev);
-    if (el.value !== prev) {
-      el.dispatchEvent(new Event("change", { bubbles: true }));
+    const filtered = q ? all.filter((o) => o.value === "" || o.label.toLowerCase().includes(q)) : all;
+    const cur = el.value;
+    if (!filtered.length) {
+      list.innerHTML = `<div class="sselect-empty">${escapeHtml(t("No data available"))}</div>`;
+      return;
+    }
+    list.innerHTML = filtered
+      .map(
+        (o) =>
+          `<button type="button" class="sselect-opt${o.value === cur ? " active" : ""}" data-val="${escapeHtml(o.value)}">${escapeHtml(o.label)}</button>`,
+      )
+      .join("");
+  }
+
+  function closeMenu() {
+    menu.hidden = true;
+    wrap.classList.remove("open");
+  }
+
+  trigger.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const willOpen = menu.hidden;
+    document.querySelectorAll(".sselect.open").forEach((other) => {
+      if (other !== wrap) {
+        other.classList.remove("open");
+        const m = other.querySelector(".sselect-menu");
+        if (m) m.hidden = true;
+      }
+    });
+    if (willOpen) {
+      searchInput.value = "";
+      searchInput.placeholder = t("Search list...");
+      renderMenu();
+      menu.hidden = false;
+      wrap.classList.add("open");
+      setTimeout(() => searchInput.focus(), 10);
+    } else {
+      closeMenu();
     }
   });
+
+  searchInput.addEventListener("input", renderMenu);
+  searchInput.addEventListener("click", (e) => e.stopPropagation());
+
+  list.addEventListener("click", (e) => {
+    const optBtn = e.target.closest(".sselect-opt");
+    if (!optBtn) return;
+    const val = optBtn.dataset.val ?? "";
+    const changed = el.value !== val;
+    el.value = val;
+    closeMenu();
+    syncSearchSelect(el);
+    if (changed) el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  el.addEventListener("change", () => syncSearchSelect(el));
+  document.addEventListener("click", (e) => {
+    if (!wrap.contains(e.target)) closeMenu();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) closeMenu();
+  });
+
+  el._sselect = { wrap, trigger, menu, searchInput, list, renderMenu };
 }
 
 function fillSelect(el, items, valueFn, labelFn, placeholder = null) {
@@ -163,8 +260,8 @@ function fillSelect(el, items, valueFn, labelFn, placeholder = null) {
     options.push({ value: String(valueFn(item)), label: String(labelFn(item)) });
   }
   el._allOptions = options;
-  if (el._searchInput) el._searchInput.value = "";
   renderSelectOptions(el, options, current);
+  syncSearchSelect(el);
 }
 
 function optionHtml(items, valueFn, labelFn) {
@@ -791,7 +888,19 @@ async function loadRoom() {
   const sessionId = Number($("sessionSelect").value);
   const roomId = Number($("roomSelect").value);
   if (!sessionId || !roomId) return toast("Select session and room first", "error");
-  const data = await api(`/api/dashboard?session_id=${sessionId}&room_id=${roomId}`);
+  let data = await api(`/api/dashboard?session_id=${sessionId}&room_id=${roomId}`);
+  // Automatically open attendance if not started yet so QR & roster are ready immediately
+  if (!data.attendance_session && data.can_manage !== false) {
+    try {
+      await api("/api/attendance/start", {
+        method: "POST",
+        body: { session_id: sessionId, room_id: roomId },
+      });
+      data = await api(`/api/dashboard?session_id=${sessionId}&room_id=${roomId}`);
+    } catch {
+      // Keep loaded view even if user cannot start attendance
+    }
+  }
   state.dashboard = data;
   renderDashboard();
 }
@@ -816,18 +925,19 @@ function renderDashboard() {
   const att = d.attendance_session;
   const badge = $("attendanceBadge");
   if (!att) {
-    badge.textContent = "Not Started";
+    badge.textContent = t("Not Started");
     badge.className = "badge";
   } else if (att.status === "OPEN") {
-    badge.textContent = "Open";
+    badge.textContent = t("Open");
     badge.className = "badge ok";
   } else {
-    badge.textContent = "Closed";
+    badge.textContent = t("Closed");
     badge.className = "badge bad";
   }
 
   const isOpen = att && att.status === "OPEN";
-  $("startBtn").disabled = Boolean(att);
+  $("startBtn").hidden = Boolean(isOpen);
+  $("startBtn").disabled = Boolean(att && att.status === "CLOSED");
   $("refreshQrBtn").disabled = !isOpen;
   $("closeBtn").disabled = !isOpen;
 
@@ -1261,6 +1371,7 @@ async function openBoardRoom(roomId) {
     }
   }
   select.value = String(roomId);
+  syncSearchSelect(select);
   activateTab("attendance");
   await loadRoom();
 }

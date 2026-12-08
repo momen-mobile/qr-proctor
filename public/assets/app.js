@@ -352,6 +352,7 @@ function bindEvents() {
     if (action === "reject") reviewAttendance(id, "REJECT").catch((err) => toast(err.message, "error"));
     if (action === "manual") manualAttendance(proctorId).catch((err) => toast(err.message, "error"));
     if (action === "replacement") requestReplacementFor(proctorId).catch((err) => toast(err.message, "error"));
+    if (action === "excuse") openExcuse(Number(button.dataset.assignment));
   });
 
   $("reassignForm").addEventListener("submit", async (event) => {
@@ -649,17 +650,23 @@ function renderRoster(roster) {
     return;
   }
   const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
+  const isAdmin = state.user?.role === "ADMIN";
   tbody.innerHTML = roster
     .map((p) => {
-      const canReview = p.attendance_status === "PENDING_APPROVAL";
-      const canManual = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
-      const canReplace = isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const isExcused = p.assignment_status === "REPLACED";
+      const canReview = !isExcused && p.attendance_status === "PENDING_APPROVAL";
+      const canManual = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const canReplace = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
+      const canExcuse = !isExcused && isOpen && isAdmin;
+      const stateCell = isExcused
+        ? `<span class="badge warn">اعتذر</span>${p.replaced_by_name ? `<div class="notice">بدله: ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
+        : statusBadge(p.attendance_status);
       return `
-        <tr>
+        <tr class="${isExcused ? "row-excused" : ""}">
           <td data-label="الاسم"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
           <td data-label="الدور">${escapeHtml(p.role_in_room || "—")}</td>
-          <td class="mono" data-label="الموبايل">${escapeHtml(p.mobile_normalized || "—")}</td>
-          <td data-label="الحالة">${statusBadge(p.attendance_status)}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td class="mono" dir="ltr" data-label="الموبايل">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
+          <td data-label="الحالة">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
           <td data-label="وقت الطلب">${escapeHtml(fmtTime(p.request_timestamp))}</td>
           <td data-label="إجراءات">
             <div class="actions">
@@ -667,6 +674,7 @@ function renderRoster(roster) {
                 <button class="btn small danger" data-action="reject" data-id="${p.record_id}">رفض</button>` : ""}
               ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">إدخال يدوي</button>` : ""}
               ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">طلب بديل</button>` : ""}
+              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">اعتذر واستبدل</button>` : ""}
             </div>
           </td>
         </tr>`;
@@ -730,6 +738,96 @@ function shareTextFor(room) {
     .filter((line) => line !== undefined)
     .join("\n");
 }
+
+function openExcuse(assignmentId) {
+  const row = (state.dashboard?.roster || []).find((item) => item.assignment_id === assignmentId);
+  if (!row) return;
+  state.excuse = { assignmentId, name: row.full_name, candidate: null, results: [] };
+  const meta = state.dashboard?.meta || {};
+  $("excuseTitle").textContent = `استبدال ${row.full_name}`;
+  $("excuseSub").textContent = `${meta.room_number || ""} — ${meta.building_name || ""}`;
+  $("excuseSearch").value = "";
+  $("excuseReason").value = "";
+  $("excuseResults").innerHTML = '<div class="empty">اكتب اسم أو رقم، والنتايج هتظهر هنا</div>';
+  $("excuseConfirmBtn").disabled = true;
+  $("excuseNote").textContent = "اللي اعتذر هيفضل في السجل، والبديل هيدخل مكانه في نفس القاعة.";
+  $("excuseModal").hidden = false;
+  $("excuseSearch").focus();
+}
+
+function closeExcuse() {
+  $("excuseModal").hidden = true;
+  state.excuse = null;
+}
+
+async function searchExcuse() {
+  const dash = state.dashboard;
+  if (!dash || !state.excuse) return;
+  const query = $("excuseSearch").value.trim();
+  if (query.length < 2) {
+    $("excuseResults").innerHTML = '<div class="empty">اكتب حرفين على الأقل</div>';
+    return;
+  }
+  const result = await api(
+    `/api/assignments/candidates?session_id=${dash.meta.session_id}&room_id=${dash.meta.room_id}&q=${encodeURIComponent(query)}`,
+  );
+  const list = result.candidates || [];
+  state.excuse.results = list;
+  $("excuseResults").innerHTML = list.length
+    ? list
+        .map(
+          (c, index) => `<button class="share-target" type="button" data-candidate="${index}">
+            <strong>${escapeHtml(c.full_name)}</strong>
+            <span dir="ltr">${escapeHtml(formatPhoneDisplay(c.mobile_normalized) || "بدون رقم")}</span>
+            <span>${c.current_room ? `دلوقتي في قاعة <span dir="ltr">${escapeHtml(c.current_room)}</span>` : "مش في قاعة في الجلسة دي"}</span>
+          </button>`,
+        )
+        .join("")
+    : '<div class="empty">مفيش حد بالاسم أو الرقم ده</div>';
+}
+
+async function confirmExcuse() {
+  const excuse = state.excuse;
+  if (!excuse?.candidate) return;
+  $("excuseConfirmBtn").disabled = true;
+  try {
+    await api("/api/assignments/excuse", {
+      method: "POST",
+      body: {
+        assignment_id: excuse.assignmentId,
+        replacement_proctor_id: excuse.candidate.proctor_id,
+        reason: $("excuseReason").value.trim(),
+      },
+    });
+    closeExcuse();
+    toast("تم الاستبدال", "ok");
+    await loadRoom();
+  } catch (err) {
+    $("excuseConfirmBtn").disabled = false;
+    toast(err.message, "error");
+  }
+}
+
+let excuseSearchTimer = null;
+$("excuseSearch").addEventListener("input", () => {
+  clearTimeout(excuseSearchTimer);
+  excuseSearchTimer = setTimeout(() => searchExcuse().catch((err) => toast(err.message, "error")), 250);
+});
+$("excuseResults").addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-candidate]");
+  if (!button || !state.excuse) return;
+  const candidate = state.excuse.results[Number(button.dataset.candidate)];
+  if (!candidate) return;
+  state.excuse.candidate = candidate;
+  for (const item of $("excuseResults").querySelectorAll("button")) item.classList.remove("selected");
+  button.classList.add("selected");
+  $("excuseConfirmBtn").disabled = false;
+  $("excuseNote").textContent = candidate.current_room
+    ? `هيتسحب ${candidate.full_name} من قاعة ${candidate.current_room} ويقف مكان ${state.excuse.name}.`
+    : `${candidate.full_name} هيقف مكان ${state.excuse.name}.`;
+});
+$("excuseConfirmBtn").addEventListener("click", () => confirmExcuse());
+$("excuseCloseBtn").addEventListener("click", closeExcuse);
 
 function openShare(roomId) {
   const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);

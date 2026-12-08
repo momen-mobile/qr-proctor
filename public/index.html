@@ -353,6 +353,23 @@
     </div>
   </div>
 
+  <div id="excuseModal" class="modal" hidden>
+    <div class="modal-card">
+      <h2 id="excuseTitle">استبدال مراقب اعتذر</h2>
+      <p class="card-sub" id="excuseSub">اختار المراقب اللي هيقف مكانه</p>
+      <label class="field-label" for="excuseSearch">دوّر بالاسم أو بالموبايل</label>
+      <input id="excuseSearch" type="search" autocomplete="off" placeholder="اكتب جزء من الاسم أو رقم الموبايل">
+      <div id="excuseResults" class="share-targets"><div class="empty">اكتب اسم أو رقم، والنتايج هتظهر هنا</div></div>
+      <label class="field-label" for="excuseReason">السبب (اختياري)</label>
+      <input id="excuseReason" type="text" maxlength="200" placeholder="مثال: اعتذر بعد بدء الجلسة">
+      <div class="btn-row" style="margin-top:14px">
+        <button id="excuseConfirmBtn" class="btn" type="button" disabled>تأكيد الاستبدال</button>
+        <button id="excuseCloseBtn" class="btn ghost" type="button">إلغاء</button>
+      </div>
+      <div class="notice" id="excuseNote" style="margin-top:10px"></div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script src="/assets/qrcode.min.js" defer></script>

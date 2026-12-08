@@ -335,7 +335,7 @@ export async function onRequestDelete({ request, env }) {
 
     const updated = await sql`
       UPDATE proctor_assignments
-      SET status = 'CANCELLED'
+      SET status = 'REMOVED'
       WHERE id = ${assignmentId} AND status = 'ACTIVE'
       RETURNING id
     `;

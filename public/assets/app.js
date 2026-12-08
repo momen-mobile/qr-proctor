@@ -200,13 +200,8 @@ async function enterApp() {
   document.querySelectorAll("[data-admin]").forEach((el) => {
     el.hidden = !isAdmin;
   });
-  await loadLookups();
-  await loadBoard();
-  if (isAdmin) {
-    await Promise.all([loadReplacements(), loadBatches(), loadAccounts(), loadPrintSheets()]);
-  } else {
-    await loadReplacements();
-  }
+  await Promise.all([loadLookups(), loadBoard()]);
+  // Heavy tabs (accounts, print-sheets, replacements, import batches) lazy-load on first visit for fast startup.
 }
 
 function bindEvents() {
@@ -613,6 +608,8 @@ function activateTab(name) {
   if (name === "board") loadBoard();
   if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
   if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
+  if (name === "accounts" && !state.accounts) loadAccounts().catch((err) => toast(err.message, "error"));
+  if (name === "print-sheets" && !state.printSheets) loadPrintSheets().catch((err) => toast(err.message, "error"));
 }
 
 async function loadLookups() {
@@ -2216,7 +2213,8 @@ async function savePsRowForm(e) {
     await api("/api/print-sheets", { method, body: payload });
     $("psRowModal").hidden = true;
     toast(psEditContext.mode === "EDIT" ? "تم تعديل البيانات وحفظها" : "تمت إضافة الفرد للشيت", "ok");
-    await loadPrintSheets();
+    state.accounts = null;
+    await Promise.all([loadPrintSheets(), loadLookups(), loadBoard()]);
   } catch (err) {
     toast(err.message, "error");
   } finally {
@@ -2230,7 +2228,8 @@ async function deletePsRow(assignmentId, name) {
   try {
     await api("/api/print-sheets", { method: "DELETE", body: { assignment_id: assignmentId } });
     toast("تم الحذف من الشيت وقاعدة البيانات", "ok");
-    await loadPrintSheets();
+    state.accounts = null;
+    await Promise.all([loadPrintSheets(), loadLookups(), loadBoard()]);
   } catch (err) {
     toast(err.message, "error");
   }

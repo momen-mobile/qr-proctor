@@ -1163,8 +1163,6 @@ function renderBoard() {
     boardChip("Not Started", totals.not_started, "warn", "NOT_STARTED"),
     boardChip("Assigned", totals.assigned, "", "ASSIGNED"),
     boardChip("Present", totals.approved, "ok", "PRESENT"),
-    boardChip("Pending", totals.pending, "warn", "PENDING"),
-    boardChip("Rejected", totals.rejected, "bad", "REJECTED"),
   ].join("");
 
   const allRooms = d.rooms || [];
@@ -1224,8 +1222,6 @@ function renderBoard() {
             <div class="room-stats">
               <span>${Number(room.assigned) || 0} ${escapeHtml(t("Assigned"))}</span>
               <span class="ok">${Number(room.approved) || 0} ${escapeHtml(t("Present"))}</span>
-              <span class="warn">${Number(room.pending) || 0} ${escapeHtml(t("Pending"))}</span>
-              <span class="bad">${Number(room.rejected) || 0} ${escapeHtml(t("Rejected"))}</span>
             </div>
             <div class="room-actions">
               <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>

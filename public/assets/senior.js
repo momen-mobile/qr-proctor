@@ -192,7 +192,7 @@
       <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">Total Rooms</div></div>
       <div class="stat"><div class="value">${sPeople}</div><div class="label">Total Assigned</div></div>
       <div class="stat ok"><div class="value">${sApproved}</div><div class="label">Present</div></div>
-      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">Pending / Not Checked In</div></div>
+      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">Not Checked In</div></div>
     `;
 
     const filteredRooms = baseRooms

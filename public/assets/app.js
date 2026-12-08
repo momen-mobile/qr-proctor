@@ -1783,7 +1783,10 @@ function getFilteredAccountBuildings() {
   const controlByBuilding = new Map();
   for (const cr of data.control_rooms || []) {
     if (!controlByBuilding.has(cr.building_id)) controlByBuilding.set(cr.building_id, []);
-    controlByBuilding.get(cr.building_id).push(cr);
+    const list = controlByBuilding.get(cr.building_id);
+    if (!list.some((x) => String(x.room_number || "").trim() === String(cr.room_number || "").trim())) {
+      list.push(cr);
+    }
   }
 
   const seniorByNorm = new Map();

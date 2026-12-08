@@ -70,13 +70,22 @@ export async function onRequestGet({ request, env }) {
       selectedSessionId = null;
     }
 
-    // If no session requested, pick the first session where this person has rooms in scope.
+    // If no session requested, pick the first session where this person has rooms with active proctors.
     if (!selectedSessionId && sessions.length > 0) {
       for (const s of sessions) {
         const probe = await resolveScope(sql, { id: sp.user_id, role: sp.role }, s.id);
         if (probe.roomIds && probe.roomIds.length > 0) {
-          selectedSessionId = s.id;
-          break;
+          const hasPeople = await sql`
+            SELECT 1 FROM proctor_assignments
+            WHERE session_id = ${s.id}
+              AND status = 'ACTIVE'
+              AND room_id = ANY(${intArrayLiteral(probe.roomIds)}::int[])
+            LIMIT 1
+          `;
+          if (hasPeople.length > 0) {
+            selectedSessionId = s.id;
+            break;
+          }
         }
       }
       if (!selectedSessionId) selectedSessionId = sessions[0].id;
@@ -134,10 +143,12 @@ export async function onRequestGet({ request, env }) {
         peopleByRoom.get(p.room_id).push(p);
       }
 
-      rooms = roomRows.map((rm) => ({
-        ...rm,
-        people: peopleByRoom.get(rm.room_id) || [],
-      }));
+      rooms = roomRows
+        .map((rm) => ({
+          ...rm,
+          people: peopleByRoom.get(rm.room_id) || [],
+        }))
+        .filter((rm) => rm.people.length > 0);
     }
 
     let totalPeople = 0;

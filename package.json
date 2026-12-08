@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "edgeone pages dev",
     "build": "node scripts/build.mjs",
-    "test": "node --test tests/system.test.mjs",
+    "test": "node --test tests/system.test.mjs tests/tabs-and-sync.test.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "db:seed": "node scripts/seed.mjs"
   },

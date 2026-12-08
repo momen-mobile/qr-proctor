@@ -15,35 +15,48 @@ export async function onRequestGet({ request, env }) {
     `;
 
     const controlRooms = await sql`
-      SELECT id AS room_id, building_id, room_number, floor_label, room_category
-      FROM rooms
-      WHERE is_active = TRUE AND room_category = 'CONTROL_ROOM'
-      ORDER BY building_id, room_number
+      SELECT DISTINCT ON (r.building_id, r.room_number)
+             r.id AS room_id, r.building_id, r.room_number, r.floor_label, r.room_category
+      FROM rooms r
+      WHERE r.is_active = TRUE
+        AND r.room_category = 'CONTROL_ROOM'
+        AND EXISTS (
+          SELECT 1 FROM proctor_assignments pa
+          WHERE pa.room_id = r.id AND pa.status = 'ACTIVE'
+        )
+      ORDER BY r.building_id, r.room_number, r.id ASC
     `;
 
     const assignments = await sql`
-      SELECT b.id AS building_id, b.name AS building_name, b.head_of_building_name,
+      SELECT DISTINCT ON (sp.id, es.id, r.id)
+             b.id AS building_id, b.name AS building_name, b.head_of_building_name,
              sp.id AS senior_id, sp.full_name AS senior_name, sp.normalized_name,
              sp.is_head_of_building, sp.mobile_normalized,
              u.username, u.is_active AS user_active,
              es.id AS session_id, es.session_code, es.session_name, es.exam_date::text AS exam_date,
              r.id AS room_id, r.room_number, r.floor_label, r.room_category,
              a.status AS attendance_status,
-             q.token_text AS qr_token
+             q.token_text AS qr_token,
+             pa_cnt.proctor_count
       FROM senior_room_assignments sra
       JOIN senior_proctors sp ON sp.id = sra.senior_proctor_id
       JOIN users u ON u.id = sp.user_id
       JOIN rooms r ON r.id = sra.room_id
       JOIN buildings b ON b.id = r.building_id
       JOIN examination_sessions es ON es.id = sra.session_id
+      JOIN LATERAL (
+        SELECT COUNT(*)::int AS proctor_count
+        FROM proctor_assignments pa
+        WHERE pa.session_id = sra.session_id AND pa.room_id = r.id AND pa.status = 'ACTIVE'
+      ) pa_cnt ON pa_cnt.proctor_count > 0
       LEFT JOIN attendance_sessions a ON a.session_id = sra.session_id AND a.room_id = r.id
       LEFT JOIN LATERAL (
         SELECT q1.token_text FROM qr_tokens q1
         WHERE q1.attendance_session_id = a.id AND q1.is_revoked = FALSE AND q1.expires_at > NOW()
         ORDER BY q1.issued_at DESC LIMIT 1
       ) q ON TRUE
-      WHERE sra.is_active = TRUE AND sp.is_active = TRUE
-      ORDER BY b.name ASC, sp.is_head_of_building DESC, sp.full_name ASC, es.exam_date DESC, r.room_number ASC
+      WHERE sra.is_active = TRUE AND sp.is_active = TRUE AND r.is_active = TRUE AND b.is_active = TRUE
+      ORDER BY sp.id, es.id, r.id, b.name ASC, sp.is_head_of_building DESC, sp.full_name ASC, es.exam_date DESC, r.room_number ASC
     `;
 
     const allSeniors = await sql`
@@ -52,6 +65,14 @@ export async function onRequestGet({ request, env }) {
       FROM senior_proctors sp
       JOIN users u ON u.id = sp.user_id
       WHERE sp.is_active = TRUE
+        AND (
+          EXISTS (SELECT 1 FROM buildings b WHERE b.is_active = TRUE AND b.head_senior_proctor_id = sp.id)
+          OR EXISTS (
+            SELECT 1 FROM senior_room_assignments sra
+            JOIN proctor_assignments pa ON pa.session_id = sra.session_id AND pa.room_id = sra.room_id AND pa.status = 'ACTIVE'
+            WHERE sra.senior_proctor_id = sp.id AND sra.is_active = TRUE
+          )
+        )
       ORDER BY sp.full_name ASC
     `;
 

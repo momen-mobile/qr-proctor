@@ -46,6 +46,7 @@ export async function onRequestGet({ request, env }) {
              COALESCE(sra_sp.id, pa.senior_proctor_id, b.head_senior_proctor_id) AS responsible_senior_id,
              COALESCE(sra_sp.full_name, pa_sp.full_name, sph.full_name, '') AS responsible_senior_name,
              pa.id AS assignment_id,
+             pa.row_order,
              p.id AS proctor_id,
              p.full_name,
              pa.role_in_room AS ptype,
@@ -108,6 +109,7 @@ export async function onRequestGet({ request, env }) {
       }
       sheetMap.get(key).rows.push({
         assignment_id: r.assignment_id,
+        row_order: Number(r.row_order) || 0,
         proctor_id: r.proctor_id,
         room_id: r.room_id,
         name: r.full_name,
@@ -261,8 +263,35 @@ export async function onRequestPost({ request, env }) {
     const roomNum = requireText(body.room, "room", { min: 1, max: 80 });
     const ipep = String(body.ipep || "").trim().slice(0, 20) || null;
     const seniorId = body.senior_id ? Number(body.senior_id) : null;
+    const insertAfterOrder = body.insert_after_order !== undefined && body.insert_after_order !== null
+      ? Number(body.insert_after_order)
+      : null;
     const mob = normalizeEgyptianMobile(body.mobile || "");
     const normName = normalizeName(fullName);
+
+    let newRowOrder;
+    if (insertAfterOrder !== null && Number.isFinite(insertAfterOrder)) {
+      await sql`
+        UPDATE proctor_assignments
+        SET row_order = row_order + 1
+        WHERE building_id = ${buildingId}
+          AND session_id = ${sessionId}
+          AND source_sheet = ${sheetName}
+          AND status = 'ACTIVE'
+          AND row_order > ${insertAfterOrder}
+      `;
+      newRowOrder = insertAfterOrder + 1;
+    } else {
+      const maxRes = await sql`
+        SELECT COALESCE(MAX(row_order), 0)::int AS m
+        FROM proctor_assignments
+        WHERE building_id = ${buildingId}
+          AND session_id = ${sessionId}
+          AND source_sheet = ${sheetName}
+          AND status = 'ACTIVE'
+      `;
+      newRowOrder = (maxRes[0]?.m || 0) + 1;
+    }
 
     let proctorRows = await sql`
       SELECT id FROM proctors WHERE normalized_name = ${normName} AND is_active = TRUE LIMIT 1
@@ -291,10 +320,10 @@ export async function onRequestPost({ request, env }) {
     const ins = await sql`
       INSERT INTO proctor_assignments (
         session_id, building_id, room_id, proctor_id, senior_proctor_id,
-        role_in_room, affiliation_type, source_file, source_sheet, status, created_by_user_id
+        role_in_room, affiliation_type, source_file, source_sheet, row_order, status, created_by_user_id
       ) VALUES (
         ${sessionId}, ${buildingId}, ${roomId}, ${proctorId}, ${seniorId},
-        ${ptype}, ${ipep}, 'MANUAL_PRINT_SHEET', ${sheetName}, 'ACTIVE', ${user.id}
+        ${ptype}, ${ipep}, 'MANUAL_PRINT_SHEET', ${sheetName}, ${newRowOrder}, 'ACTIVE', ${user.id}
       )
       RETURNING id
     `;

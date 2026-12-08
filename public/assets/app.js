@@ -497,6 +497,12 @@ function bindEvents() {
       $("printSheetsAddBtn").addEventListener("click", () => openPsRowModal(null));
     }
     $("printSheetsWrapper").addEventListener("click", (e) => {
+      const insBtn = e.target.closest("[data-ps-insert]");
+      if (insBtn) {
+        const payload = JSON.parse(decodeURIComponent(insBtn.dataset.psInsert || "{}"));
+        openPsRowModal(payload);
+        return;
+      }
       const editBtn = e.target.closest("[data-ps-edit]");
       if (editBtn) {
         const payload = JSON.parse(decodeURIComponent(editBtn.dataset.psEdit || "{}"));
@@ -2182,6 +2188,7 @@ function buildPaperRegisterPages(sheets) {
           const span = spans[idx];
           const roomTd = span > 0 ? `<td class="col-room" rowspan="${span}">${escapeHtml(row.room || "")}</td>` : "";
           const editPayload = encodeURIComponent(JSON.stringify({
+            mode: "EDIT",
             assignment_id: row.assignment_id,
             name: row.name,
             ptype: row.ptype,
@@ -2189,9 +2196,37 @@ function buildPaperRegisterPages(sheets) {
             ipep: row.ipep || "",
             room: row.room || "",
           }));
+          const insertAfterPayload = encodeURIComponent(JSON.stringify({
+            mode: "ADD",
+            building_id: sheet.building_id,
+            session_id: sheet.session_id,
+            sheet_name: sheet.sheet_name,
+            senior_id: sheet.senior_id || null,
+            insert_after_order: row.row_order ?? absIdx,
+            after_label: `Row ${absIdx} (${row.name})`,
+            room: row.room || "",
+          }));
+          const insertTopPayload = absIdx === 1
+            ? encodeURIComponent(JSON.stringify({
+                mode: "ADD",
+                building_id: sheet.building_id,
+                session_id: sheet.session_id,
+                sheet_name: sheet.sheet_name,
+                senior_id: sheet.senior_id || null,
+                insert_after_order: 0,
+                after_label: "Top of sheet (before Row 1)",
+                room: row.room || "",
+              }))
+            : "";
           return `
             <tr class="${rowCls}">
-              <td class="col-no">${absIdx}</td>
+              <td class="col-no td-insert-anchor">
+                <div class="td-no-wrap">
+                  <span>${absIdx}</span>
+                  ${insertTopPayload ? `<button type="button" class="row-insert-btn row-insert-top no-print" title="Insert row at top" data-ps-insert="${insertTopPayload}">+</button>` : ""}
+                  <button type="button" class="row-insert-btn row-insert-bottom no-print" title="Insert row below Row ${absIdx}" data-ps-insert="${insertAfterPayload}">+</button>
+                </div>
+              </td>
               <td class="col-name">${escapeHtml(row.name)}</td>
               <td class="col-type">${escapeHtml(row.ptype)}</td>
               <td class="col-mobile" dir="ltr">${escapeHtml(mob)}</td>
@@ -2285,9 +2320,8 @@ function openPsRowModal(row) {
   const ps = ensurePsState();
   const center = ps.centers.find((c) => c.building_id === ps.buildingId);
   const sheet = center?.sheets.find((s) => s.key === ps.sheetKey) || center?.sheets[0];
-  if (!sheet) return toast("Select a sheet first", "error");
 
-  if (row && row.assignment_id) {
+  if (row && row.mode === "EDIT" && row.assignment_id) {
     psEditContext = { mode: "EDIT", assignment_id: row.assignment_id };
     $("psRowModalTitle").textContent = "Edit Row";
     $("psRowName").value = row.name || "";
@@ -2295,7 +2329,23 @@ function openPsRowModal(row) {
     $("psRowRoom").value = row.room || "";
     $("psRowMobile").value = row.mobile || "";
     $("psRowIpep").value = row.ipep || "";
+  } else if (row && row.mode === "ADD") {
+    psEditContext = {
+      mode: "ADD",
+      building_id: row.building_id,
+      session_id: row.session_id,
+      sheet_name: row.sheet_name,
+      senior_id: row.senior_id || null,
+      insert_after_order: row.insert_after_order,
+    };
+    $("psRowModalTitle").textContent = `Insert Row (${row.after_label || row.sheet_name})`;
+    $("psRowName").value = "";
+    $("psRowType").value = "Proctor";
+    $("psRowRoom").value = row.room || row.sheet_name || "";
+    $("psRowMobile").value = "";
+    $("psRowIpep").value = "EP";
   } else {
+    if (!sheet) return toast("Select a sheet first", "error");
     psEditContext = {
       mode: "ADD",
       building_id: sheet.building_id,

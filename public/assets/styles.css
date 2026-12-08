@@ -633,7 +633,7 @@ table { font-size: 14px; }
 .ps-wrapper { width: 100%; overflow-x: auto; padding: 18px; flex: 1; }
 .pages-wrapper {
   display: flex; flex-direction: column; gap: 20px; align-items: flex-start;
-  width: 100%; direction: ltr; padding: 0 74px 0 12px;
+  width: 100%; direction: ltr; padding: 0 74px 0 42px;
 }
 .print-page {
   width: 297mm; height: 210mm; padding: 6mm 7mm;
@@ -714,7 +714,31 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
 .col-sig { width: 14.5%; text-align: center; vertical-align: bottom !important; padding-bottom: 2mm !important; }
 .col-time { width: 6.5%; text-align: center; color: #64748b; font-size: 8pt !important; }
 .sig-line { width: 86%; margin: 0 auto; border-bottom: 1.2px dotted #94a3b8; }
-.register-table td.td-actions-anchor { overflow: visible !important; }
+.register-table td.td-actions-anchor,
+.register-table td.td-insert-anchor { overflow: visible !important; }
+.td-no-wrap { position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
+.row-insert-btn {
+  position: absolute; left: -34px;
+  width: 20px; height: 20px; border-radius: 999px;
+  border: 1px solid #cbd5e1; background: #fff; color: var(--teal);
+  font-size: 14px; font-weight: 800; line-height: 1;
+  display: grid; place-items: center; padding: 0;
+  opacity: 0.45; cursor: pointer; z-index: 6;
+  box-shadow: 0 2px 5px rgba(15, 23, 42, .1);
+  transition: opacity .14s ease, transform .12s ease, background .14s ease, color .14s ease, border-color .14s ease;
+}
+.row-insert-top { top: -11px; }
+.row-insert-bottom { bottom: -11px; }
+.register-table tbody tr:hover .row-insert-btn,
+.row-insert-btn:hover {
+  opacity: 1; background: var(--teal); color: #fff; border-color: var(--teal);
+  transform: scale(1.12);
+}
+.row-insert-btn:hover::after {
+  content: ""; position: absolute; left: 22px; top: 50%;
+  width: 24px; height: 2px; background: var(--teal); border-radius: 2px;
+  pointer-events: none;
+}
 .td-time-wrap { position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
 .row-actions-bar {
   position: absolute; right: -64px; top: 50%; transform: translateY(-50%);
@@ -744,7 +768,7 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
     margin: 0 !important; padding: 0 !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  .topbar, .tabs, .no-print, .toast, .modal, .ps-sidebar, .ps-topbar, .ps-tabs-bar, .row-actions-bar { display: none !important; }
+  .topbar, .tabs, .no-print, .toast, .modal, .ps-sidebar, .ps-topbar, .ps-tabs-bar, .row-actions-bar, .row-insert-btn { display: none !important; }
   .main, .panel, .ps-dashboard, .ps-workspace, .ps-wrapper, .pages-wrapper {
     display: block !important; width: 100% !important; max-width: none !important;
     margin: 0 !important; padding: 0 !important; overflow: visible !important;

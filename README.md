@@ -105,3 +105,19 @@ npm run dev    # EdgeOne Pages محليًا (يتطلب EdgeOne CLI)
 - الجلسة HttpOnly + SameSite=Lax + Secure على HTTPS.
 - تحقق من صلاحية السينيور على القاعة في كل عملية.
 - تقارير الإدارة محمية بدور ADMIN.
+
+## لوحة القاعات (My rooms board)
+
+شاشة جديدة أول التبويبات تعرض كل القاعات التي يملكها المستخدم في الجلسة المختارة، مع حالة الحضور ورمز QR الحالي وعدد المكلفين/الحاضرين/المعلّقين، وزر طباعة كل رموز QR مرة واحدة.
+
+- `GET /api/my-board?session_id=N` يرجع `scope` + `session` + `totals` + `rooms[]`.
+- الصلاحيات تُحسب في `lib/scope.mjs`:
+  - `ADMIN`: كل القاعات.
+  - `HEAD`: كل قاعات المبنى/المباني التي يترأسها (بما فيها غرفة التحكم).
+  - `SENIOR` / `CO_SENIOR`: القاعات المعيّن عليها، بالإضافة إلى قاعات المراقبين الذين يتبعونه.
+- `attendance_sessions.senior_proctor_id` لم يعد يأخذ "أول سينيور في الجدول" عند عدم وجود تعيين؛ يأخذ سينيور القاعة ثم هيد المبنى ثم يرفض البدء برسالة واضحة.
+
+### Migration 003
+
+`migrations/003_head_and_co_senior.sql` إضافي فقط وقابل للتطبيق على قاعدة بيانات حيّة:
+`buildings.head_senior_proctor_id`، `senior_proctors.is_co_senior`، `senior_proctors.reports_to_senior_proctor_id` + فهرسان. لا يعدّل صفًا موجودًا.

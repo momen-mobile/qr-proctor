@@ -25,6 +25,7 @@ const state = {
   user: null,
   lookups: null,
   dashboard: null,
+  board: null,
   currentQr: null,
   qrTimer: null,
   refreshInFlight: false,
@@ -197,6 +198,7 @@ async function enterApp() {
     el.hidden = !isAdmin;
   });
   await loadLookups();
+  await loadBoard().catch((err) => toast(err.message, "error"));
   if (isAdmin) {
     await Promise.all([loadReplacements(), loadBatches(), loadAccounts()]);
   } else {
@@ -253,6 +255,18 @@ function bindEvents() {
   });
 
   $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
+  $("boardRefreshBtn").addEventListener("click", () => loadBoard().catch((err) => toast(err.message, "error")));
+  $("boardPrintBtn").addEventListener("click", () => printBoardQr());
+  $("boardSession").addEventListener("change", () => {
+    $("sessionSelect").value = $("boardSession").value;
+    fillRoomSelect($("roomSelect"), $("sessionSelect").value);
+    loadBoard().catch((err) => toast(err.message, "error"));
+  });
+  $("boardGrid").addEventListener("click", (event) => {
+    const target = event.target.closest("[data-room]");
+    if (!target) return;
+    openBoardRoom(Number(target.dataset.room)).catch((err) => toast(err.message, "error"));
+  });
   $("sessionSelect").addEventListener("change", () => {
     state.dashboard = null;
     $("roomPanel").hidden = true;
@@ -432,6 +446,7 @@ function bindEvents() {
 function activateTab(name) {
   document.querySelectorAll(".tab").forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
   document.querySelectorAll(".panel").forEach((panel) => panel.classList.toggle("active", panel.id === `panel-${name}`));
+  if (name === "board") loadBoard().catch((err) => toast(err.message, "error"));
   if (name === "replacements") loadReplacements().catch((err) => toast(err.message, "error"));
   if (name === "import") loadBatches().catch((err) => toast(err.message, "error"));
 }
@@ -441,6 +456,7 @@ async function loadLookups() {
   state.lookups = data;
 
   fillSelect($("sessionSelect"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
+  fillSelect($("boardSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
   fillSelect($("roomSelect"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`);
   fillSelect($("reassignSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
   fillSelect($("reassignProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.employee_id ? ` (${p.employee_id})` : ""}`);
@@ -594,6 +610,132 @@ function renderRoster(roster) {
         </tr>`;
     })
     .join("");
+}
+
+async function loadBoard() {
+  const sessionId = Number($("boardSession").value || 0);
+  if (!sessionId) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد جلسات متاحة</div>';
+    return;
+  }
+  const data = await api(`/api/my-board?session_id=${sessionId}`);
+  state.board = data;
+  renderBoard();
+}
+
+function boardChip(label, value, tone = "") {
+  return `<span class="stat-chip ${tone}">${escapeHtml(label)}<strong>${Number(value) || 0}</strong></span>`;
+}
+
+function renderBoard() {
+  const d = state.board;
+  if (!d) return;
+  const scope = d.scope || {};
+  const totals = d.totals || {};
+  $("boardScope").textContent = scope.label
+    ? `${scope.label} — ${scope.room_count} قاعة${scope.building_count ? ` في ${scope.building_count} مبنى` : ""}`
+    : "—";
+  if (scope.label) $("userRole").textContent = scope.label;
+  $("boardSummary").innerHTML = [
+    boardChip("القاعات", totals.rooms),
+    boardChip("مفتوحة", totals.open, "ok"),
+    boardChip("لم تبدأ", totals.not_started, "warn"),
+    boardChip("مكلفون", totals.assigned),
+    boardChip("حاضر", totals.approved, "ok"),
+    boardChip("معلّق", totals.pending, "warn"),
+    boardChip("مرفوض", totals.rejected, "bad"),
+  ].join("");
+
+  const rooms = d.rooms || [];
+  if (!rooms.length) {
+    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات تحت حسابك في هذه الجلسة</div>';
+    return;
+  }
+
+  $("boardGrid").innerHTML = rooms
+    .map((room) => {
+      const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
+      const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
+      const isControl = room.room_category === "CONTROL_ROOM";
+      const action = room.qr_open ? "عرض QR والحضور" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
+      return `<article class="room-card${isControl ? " control" : ""}">
+        <header>
+          <div class="room-name">${escapeHtml(room.room_number)}</div>
+          <span class="badge ${tone}">${label}</span>
+        </header>
+        <div class="room-sub">${escapeHtml(room.building_name)}${room.floor_label ? ` — ${escapeHtml(room.floor_label)}` : ""}${isControl ? " · غرفة تحكم" : ""}</div>
+        <div class="room-sub">${room.senior_name ? `السينيور: ${escapeHtml(room.senior_name)}` : "بدون سينيور معيّن"}</div>
+        <div class="room-stats">
+          <span>${Number(room.assigned) || 0} مكلّف</span>
+          <span class="ok">${Number(room.approved) || 0} حاضر</span>
+          <span class="warn">${Number(room.pending) || 0} معلّق</span>
+          <span class="bad">${Number(room.rejected) || 0} مرفوض</span>
+        </div>
+        <div class="room-actions">
+          <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
+        </div>
+      </article>`;
+    })
+    .join("");
+}
+
+async function openBoardRoom(roomId) {
+  const sessionId = Number($("boardSession").value || 0);
+  if (!sessionId || !roomId) return;
+  $("sessionSelect").value = String(sessionId);
+  fillRoomSelect($("roomSelect"), sessionId);
+  const select = $("roomSelect");
+  if (!select.querySelector(`option[value="${roomId}"]`)) {
+    const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);
+    if (room) {
+      const opt = document.createElement("option");
+      opt.value = String(roomId);
+      opt.textContent = `${room.building_name} — ${room.room_number}`;
+      select.appendChild(opt);
+    }
+  }
+  select.value = String(roomId);
+  activateTab("attendance");
+  await loadRoom();
+}
+
+function printBoardQr() {
+  const rooms = (state.board?.rooms || []).filter((room) => room.qr_token);
+  if (!rooms.length) {
+    toast("لا توجد رموز QR مفتوحة لطباعتها", "error");
+    return;
+  }
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-9999px;top:0";
+  document.body.appendChild(holder);
+  const cells = rooms.map((room) => {
+    const box = document.createElement("div");
+    holder.appendChild(box);
+    const link = `${location.origin}/checkin.html?token=${encodeURIComponent(room.qr_token)}`;
+    let src = "";
+    if (typeof QRCode !== "undefined") {
+      new QRCode(box, { text: link, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
+      const img = box.querySelector("img") || box.querySelector("canvas");
+      if (img) src = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
+    }
+    return `<div class="cell"><h2>${escapeHtml(room.building_name)} — ${escapeHtml(room.room_number)}</h2>
+      <p>${escapeHtml(state.board?.session?.session_name || "")}</p>
+      ${src ? `<img src="${src}" alt="QR">` : ""}</div>`;
+  });
+  holder.remove();
+  const w = window.open("", "_blank", "width=900,height=1000");
+  if (!w) {
+    toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+    return;
+  }
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR القاعات</title>
+    <style>body{font-family:system-ui,Arial,sans-serif;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .cell{border:2px solid #111;border-radius:12px;padding:12px;text-align:center;page-break-inside:avoid}
+    h2{font-size:16px;margin:0 0 4px}p{margin:0 0 8px;color:#333;font-size:12px}img{width:200px;height:200px}</style></head>
+    <body>${cells.join("")}</body></html>`);
+  w.document.close();
+  w.focus();
+  setTimeout(() => w.print(), 300);
 }
 
 async function startAttendance() {

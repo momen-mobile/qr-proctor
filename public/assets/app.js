@@ -550,6 +550,40 @@ function bindEvents() {
   $("downloadReportBtn").addEventListener("click", () => downloadReport().catch((err) => toast(err.message, "error")));
   $("reportBuilding").addEventListener("change", () => populateReportRooms());
   $("reloadBatchesBtn").addEventListener("click", () => loadBatches().catch((err) => toast(err.message, "error")));
+  if ($("cloneCenterForm")) {
+    $("cloneCenterForm").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const srcId = Number($("cloneSourceRound").value);
+      const tgtId = Number($("cloneTargetRound").value);
+      const bId = Number($("cloneBuilding").value);
+      if (!srcId || !tgtId || !bId) return toast("Select source round, center, and target round", "error");
+      if (srcId === tgtId) return toast("Source and target rounds must be different", "error");
+      const btn = $("cloneCenterBtn");
+      btn.disabled = true;
+      try {
+        const res = await api("/api/rounds/clone-center", {
+          method: "POST",
+          body: {
+            source_examination_id: srcId,
+            target_examination_id: tgtId,
+            building_id: bId,
+            exam_date: $("cloneExamDate").value || "",
+            clear_names_and_phones: $("cloneClearPeople").checked,
+            keep_head_and_seniors: $("cloneKeepHeads").checked,
+          },
+        });
+        state.printSheets = null;
+        await loadLookups();
+        $("cloneCenterResult").innerHTML =
+          `✅ <strong>${escapeHtml(res.building_name)}</strong> → <strong>${escapeHtml(res.target_round_name)}</strong> (${res.cloned_rows} slots, ${res.sessions_created} sessions)`;
+        toast(`Cloned ${res.building_name} (${res.cloned_rows} slots)`, "ok");
+      } catch (err) {
+        toast(err.message, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  }
   $("reloadAccountsBtn").addEventListener("click", () => loadAccounts().catch((err) => toast(err.message, "error")));
   $("printAccountsBtn").addEventListener("click", () => printAccounts());
   $("accountsBuilding").addEventListener("change", () => renderAccounts());
@@ -821,7 +855,8 @@ function formatSessionLabel(s) {
   const clean = String(s.session_name || s.session_code || "")
     .replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "")
     .trim();
-  return s.exam_date ? `${s.exam_date} — ${clean}` : clean;
+  const hasRealDate = s.exam_date && s.exam_date !== "1900-01-01";
+  return hasRealDate ? `${s.exam_date} — ${clean}` : clean;
 }
 
 async function loadLookups() {
@@ -848,6 +883,19 @@ async function loadLookups() {
     if (prevCode && data.examinations.some((ex) => ex.code === prevCode)) {
       $("importExamCode").value = prevCode;
     }
+  }
+  if ($("cloneSourceRound") && data.examinations?.length) {
+    const prevSrc = $("cloneSourceRound").value;
+    const prevTgt = $("cloneTargetRound").value;
+    fillSelect($("cloneSourceRound"), data.examinations, (ex) => ex.id, (ex) => `${ex.name}`);
+    fillSelect($("cloneTargetRound"), data.examinations, (ex) => ex.id, (ex) => `${ex.name}`);
+    if (prevSrc) $("cloneSourceRound").value = prevSrc;
+    if (prevTgt) {
+      $("cloneTargetRound").value = prevTgt;
+    } else if (data.examinations.length > 1) {
+      $("cloneTargetRound").value = String(data.examinations[1].id);
+    }
+    fillSelect($("cloneBuilding"), data.buildings, (b) => b.id, (b) => b.name);
   }
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
@@ -2534,7 +2582,7 @@ function buildPaperRegisterPages(sheets) {
               </div>
               <div class="meta-qr-wrap">
                 <div class="meta-box">
-                  <div class="meta-line">Date: <strong ${metaCtx("exam_date", sheet.exam_date)}>${escapeHtml(sheet.exam_date)}</strong></div>
+                  <div class="meta-line">Date: <strong ${metaCtx("exam_date", sheet.exam_date === "1900-01-01" ? "" : (sheet.exam_date || ""))}>${escapeHtml(sheet.exam_date === "1900-01-01" ? "" : (sheet.exam_date || ""))}</strong></div>
                   <div class="meta-line">EST Type: <strong ${metaCtx("est_type", sheet.est_type)}>${escapeHtml(sheet.est_type)}</strong></div>
                   <div class="meta-line">Sheet: <strong ${metaCtx("sheet_name", sheet.sheet_name)}>${escapeHtml(sheet.sheet_name)}</strong></div>
                   ${pageSub}

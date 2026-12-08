@@ -7,6 +7,7 @@ import vm from "node:vm";
 import { onRequestGet as accountsGet } from "../functions/api/accounts.js";
 import { onRequestGet as printSheetsGet, onRequestPatch as printSheetsPatch } from "../functions/api/print-sheets.js";
 import { onRequestGet as seniorBoardGet, onRequestPost as seniorBoardPost } from "../functions/api/public/senior-board.js";
+import { onRequestPost as cloneCenterPost } from "../functions/api/rounds/clone-center.js";
 import { getMyBoardState } from "../lib/services.mjs";
 import { issueSeniorBoardToken, verifySeniorBoardToken } from "../lib/security.mjs";
 
@@ -152,6 +153,15 @@ test("Arabic i18n covers Room Attendance, Board Absent chip, and live tab sync",
   assert.ok(appSrc.includes('if (name === "room"'), "app.js must refresh Room Attendance when switching to room tab");
   assert.ok(appSrc.includes('ps-att-pill'), "app.js must render live attendance pills on Print Paper Sheets");
   assert.ok(indexSrc.includes('<span data-i18n>Auto-refresh</span>'), "index.html must wrap Auto-refresh for i18n");
+});
+
+test("clone-center.js supports cloning center with blank dates and cleared proctors", () => {
+  const src = fs.readFileSync(path.resolve("functions/api/rounds/clone-center.js"), "utf8");
+  assert.ok(src.includes('BLANK_DATE_SENTINEL = "1900-01-01"'));
+  assert.ok(src.includes("clear_names_and_phones"));
+  assert.ok(src.includes("keep_head_and_seniors"));
+  assert.ok(src.includes("CLONE_CENTER_TO_ROUND"));
+  assert.equal(typeof cloneCenterPost, "function");
 });
 
 test("seniorBoardToken roundtrip works for Accounts & Print Sheets", async () => {

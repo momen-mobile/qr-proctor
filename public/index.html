@@ -389,6 +389,36 @@
           <div id="importActions" class="btn-row" style="margin-top:10px"></div>
         </div>
         <div class="card">
+          <h2>Clone Center to Upcoming Round</h2>
+          <p class="card-sub">Copy a center's rooms and sheet layout into a future round with empty dates and blank proctor slots ready to fill.</p>
+          <form id="cloneCenterForm">
+            <div class="grid two">
+              <div class="field">
+                <label for="cloneSourceRound">Source Round</label>
+                <select id="cloneSourceRound" required></select>
+              </div>
+              <div class="field">
+                <label for="cloneBuilding">Center / Building</label>
+                <select id="cloneBuilding" required></select>
+              </div>
+              <div class="field">
+                <label for="cloneTargetRound">Target Round</label>
+                <select id="cloneTargetRound" required></select>
+              </div>
+              <div class="field">
+                <label for="cloneExamDate">Exam Date (Optional)</label>
+                <input id="cloneExamDate" type="date">
+              </div>
+            </div>
+            <div class="btn-row" style="margin:6px 0 14px;gap:16px">
+              <label class="notice"><input id="cloneClearPeople" type="checkbox" checked> <span data-i18n>Clear proctor names &amp; mobiles (blank template)</span></label>
+              <label class="notice"><input id="cloneKeepHeads" type="checkbox"> <span data-i18n>Keep Head of Building &amp; Seniors</span></label>
+            </div>
+            <button id="cloneCenterBtn" class="btn secondary" type="submit">Clone Center to Target Round</button>
+          </form>
+          <div id="cloneCenterResult" class="notice" style="margin-top:12px"></div>
+        </div>
+        <div class="card">
           <div class="toolbar">
             <h3 style="margin:0">Recent Import Batches</h3>
             <button id="reloadBatchesBtn" class="btn ghost small" type="button">Refresh</button>

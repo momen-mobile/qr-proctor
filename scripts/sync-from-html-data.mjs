@@ -318,12 +318,15 @@ try {
 
   for (const center of data.centers) {
     const bId = bIdByNorm.get(normLoose(center.name));
+    let sheetIdx = 0;
     for (const sheet of center.sheets) {
+      sheetIdx++;
       const examDate = parseExamDate(sheet.date || "11-12-2026");
       const estClean = String(sheet.est_type || "1").replace(/\s+/g, "").replace(/^EST/i, "") || "1";
       const sessionCode = sheet.is_assn ? `ASSN-${estClean}` : `EST-${estClean}`;
       const sessionId = sessionByKey.get(`${examDate}|${sessionCode}`);
       const sheetName = sheet.sheet_name.trim();
+      const centerSubtitle = String(sheet.center || center.name || "").trim() || null;
 
       const seniorRow = sheet.rows.find((r) => {
         const pt = String(r.ptype || "").toLowerCase();
@@ -338,9 +341,11 @@ try {
         sheetSeniorId = seniorByNorm.get(resolvedHNorm)?.id || null;
       }
 
+      let rowIdx = 0;
       for (const row of sheet.rows) {
         const fullName = String(row.name || "").trim();
         if (!fullName) continue;
+        rowIdx++;
         const normName = normalizeName(fullName);
         const ptype = String(row.ptype || "Proctor").trim() || "Proctor";
         const roomNum = String(row.room || "").trim() || sheetName;
@@ -358,6 +363,9 @@ try {
           affiliation_type: String(row.ipep || "").trim() || null,
           source_file: "EST_Proctors_MultiRound_Dashboard_v4",
           source_sheet: sheetName,
+          sheet_order: sheetIdx,
+          row_order: rowIdx,
+          center_subtitle: centerSubtitle,
           status: "ACTIVE",
           created_by_user_id: adminId,
         });
@@ -380,13 +388,16 @@ try {
     client,
     `INSERT INTO proctor_assignments (
        session_id, building_id, room_id, proctor_id, senior_proctor_id,
-       role_in_room, affiliation_type, source_file, source_sheet, status, created_by_user_id
+       role_in_room, affiliation_type, source_file, source_sheet,
+       sheet_order, row_order, center_subtitle, status, created_by_user_id
      )
      SELECT x.session_id, x.building_id, x.room_id, x.proctor_id, x.senior_proctor_id,
-            x.role_in_room, x.affiliation_type, x.source_file, x.source_sheet, x.status, x.created_by_user_id
+            x.role_in_room, x.affiliation_type, x.source_file, x.source_sheet,
+            x.sheet_order, x.row_order, x.center_subtitle, x.status, x.created_by_user_id
      FROM jsonb_to_recordset($1::jsonb) AS x(
        session_id int, building_id int, room_id int, proctor_id int, senior_proctor_id int,
-       role_in_room text, affiliation_type text, source_file text, source_sheet text, status text, created_by_user_id int
+       role_in_room text, affiliation_type text, source_file text, source_sheet text,
+       sheet_order int, row_order int, center_subtitle text, status text, created_by_user_id int
      )`,
     assignmentRows,
   );

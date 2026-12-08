@@ -41,6 +41,7 @@ export async function onRequestGet({ request, env }) {
              es.exam_date::text AS exam_date, es.est_type,
              r.id AS room_id, r.room_number,
              COALESCE(NULLIF(r.floor_label, ''), es.session_code) AS sheet_name,
+             COALESCE(NULLIF(pa.center_subtitle, ''), b.name) AS center_subtitle,
              r.room_category,
              COALESCE(sra_sp.id, pa.senior_proctor_id, b.head_senior_proctor_id) AS responsible_senior_id,
              COALESCE(sra_sp.full_name, pa_sp.full_name, sph.full_name, '') AS responsible_senior_name,
@@ -69,16 +70,8 @@ export async function onRequestGet({ request, env }) {
         AND b.is_active = TRUE
         AND (${buildingIdFilter}::int IS NULL OR b.id = ${buildingIdFilter})
         AND (${sessionIdFilter}::int IS NULL OR es.id = ${sessionIdFilter})
-      ORDER BY b.name ASC, es.exam_date ASC, es.id ASC,
-               CASE r.room_category WHEN 'CONTROL_ROOM' THEN 0 WHEN 'ASSN_ROOM' THEN 1 ELSE 2 END,
-               sheet_name ASC,
-               CASE WHEN lower(pa.role_in_room) LIKE '%head%' THEN 0
-                    WHEN lower(pa.role_in_room) LIKE '%senior%' THEN 1
-                    WHEN lower(pa.role_in_room) LIKE '%roaming%' THEN 2
-                    WHEN lower(pa.role_in_room) LIKE '%control%' THEN 3
-                    ELSE 4 END,
-               r.room_number ASC,
-               p.full_name ASC
+      ORDER BY b.name ASC, pa.sheet_order ASC, es.exam_date ASC, es.id ASC,
+               pa.row_order ASC, pa.id ASC
     `;
 
     const sheetMap = new Map();
@@ -98,6 +91,7 @@ export async function onRequestGet({ request, env }) {
           key,
           building_id: r.building_id,
           building_name: r.building_name,
+          center_subtitle: r.center_subtitle || r.building_name,
           head_name: r.head_name || "—",
           session_id: r.session_id,
           session_code: r.session_code,

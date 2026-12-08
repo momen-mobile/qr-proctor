@@ -125,12 +125,7 @@ export async function onRequestGet({ request, env }) {
         WHERE pa.session_id = ${selectedSessionId}
           AND pa.status = 'ACTIVE'
           AND pa.room_id = ANY(${intArrayLiteral(roomIds)}::int[])
-        ORDER BY
-          CASE WHEN lower(pa.role_in_room) LIKE '%head%' THEN 0
-               WHEN lower(pa.role_in_room) LIKE '%senior%' THEN 1
-               WHEN lower(pa.role_in_room) LIKE '%roaming%' THEN 2
-               ELSE 3 END,
-          p.full_name ASC
+        ORDER BY pa.row_order ASC, p.full_name ASC
       `;
 
       const peopleByRoom = new Map();

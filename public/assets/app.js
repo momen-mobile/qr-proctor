@@ -1984,11 +1984,14 @@ function renderPrintWorkspace(printAllCenter = false) {
     .join("");
 
   const activeCatSheets = cats.find((c) => c.key === ps.cat)?.sheets || [];
-  if (!ps.sheetKey || !activeCatSheets.some((s) => s.key === ps.sheetKey)) {
+  if (ps.sheetKey !== "ALL" && (!ps.sheetKey || !activeCatSheets.some((s) => s.key === ps.sheetKey))) {
     ps.sheetKey = activeCatSheets[0]?.key || null;
   }
 
-  $("psSheetTabs").innerHTML = activeCatSheets
+  const allTab = activeCatSheets.length > 1
+    ? `<button type="button" class="ps-sheet-tab ${ps.sheetKey === "ALL" ? "active" : ""}" data-ps-sheet="ALL">All Sheets (${activeCatSheets.length})</button>`
+    : "";
+  $("psSheetTabs").innerHTML = allTab + activeCatSheets
     .map((s) => {
       const active = s.key === ps.sheetKey ? "active" : "";
       return `<button type="button" class="ps-sheet-tab ${active}" data-ps-sheet="${escapeHtml(s.key)}">${escapeHtml(s.sheet_name)} (${s.rows.length})</button>`;
@@ -1997,7 +2000,9 @@ function renderPrintWorkspace(printAllCenter = false) {
 
   const sheetsToRender = printAllCenter
     ? center.sheets
-    : activeCatSheets.filter((s) => s.key === ps.sheetKey);
+    : ps.sheetKey === "ALL"
+      ? activeCatSheets
+      : activeCatSheets.filter((s) => s.key === ps.sheetKey);
 
   if (!sheetsToRender.length) {
     wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات في هذا القسم</div></div>`;
@@ -2108,7 +2113,7 @@ function buildPaperRegisterPages(sheets) {
               </div>
               <div class="title-box">
                 <div class="main-title">PROCTOR ATTENDANCE &amp; ASSIGNMENT REGISTER ${assnBadge}</div>
-                <div class="center-subtitle">Center: <strong>${escapeHtml(sheet.building_name)}</strong></div>
+                <div class="center-subtitle">Center: <strong>${escapeHtml(sheet.center_subtitle || sheet.building_name)}</strong></div>
               </div>
               <div class="meta-qr-wrap">
                 <div class="meta-box">

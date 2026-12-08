@@ -1138,9 +1138,9 @@ function fillBoardBuildings() {
     if (!seen.has(room.building_id)) seen.set(room.building_id, room.building_name);
   }
   const current = state.boardBuildingId;
-  select.innerHTML = '<option value="">All Buildings</option>' +
+  select.innerHTML = `<option value="">${escapeHtml(t("All Buildings"))}</option>` +
     [...seen.entries()]
-      .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ar"))
+      .sort((a, b) => String(a[1]).localeCompare(String(b[1])))
       .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`)
       .join("");
   select.value = seen.has(Number(current)) || current === "" ? String(current) : "";
@@ -1169,7 +1169,7 @@ function renderBoard() {
 
   const allRooms = d.rooms || [];
   if (!allRooms.length) {
-    $("boardGrid").innerHTML = '<div class="empty">No rooms in your scope for this session</div>';
+    $("boardGrid").innerHTML = `<div class="empty">${escapeHtml(t("No rooms in your scope for this session"))}</div>`;
     return;
   }
   const query = state.boardQuery.trim().toLowerCase();
@@ -1189,7 +1189,7 @@ function renderBoard() {
       .some((value) => String(value).toLowerCase().includes(query));
   });
   if (!rooms.length) {
-    $("boardGrid").innerHTML = '<div class="empty">No matching rooms found</div>';
+    $("boardGrid").innerHTML = `<div class="empty">${escapeHtml(t("No matching rooms found"))}</div>`;
     return;
   }
 
@@ -1211,25 +1211,25 @@ function renderBoard() {
       const cards = g.rooms
         .map((room) => {
           const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
-          const label = room.attendance_status === "OPEN" ? "Open" : room.attendance_status === "CLOSED" ? "Closed" : "Not Started";
+          const label = t(room.attendance_status === "OPEN" ? "Open" : room.attendance_status === "CLOSED" ? "Closed" : "Not Started");
           const isControl = room.room_category === "CONTROL_ROOM";
-          const action = room.qr_open ? "Show QR" : room.can_manage ? "Start Attendance" : "View Room";
-          return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="Room ${escapeHtml(room.room_number)}">
+          const action = t(room.qr_open ? "Show QR" : room.can_manage ? "Start Attendance" : "View Room");
+          return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="${escapeHtml(t("Room"))} ${escapeHtml(room.room_number)}">
             <header>
               <div class="room-name">${escapeHtml(room.room_number)}</div>
               <span class="badge ${tone}">${label}</span>
             </header>
-            <div class="room-sub">${escapeHtml(room.floor_label || "Room")}${isControl ? " • Control Room" : ""}</div>
-            <div class="room-sub">${room.senior_name ? `Senior: ${escapeHtml(room.senior_name)}` : "No Senior assigned"}</div>
+            <div class="room-sub">${escapeHtml(room.floor_label || t("Room"))}${isControl ? ` • ${escapeHtml(t("Control Room"))}` : ""}</div>
+            <div class="room-sub">${room.senior_name ? `${escapeHtml(t("Senior"))}: ${escapeHtml(room.senior_name)}` : escapeHtml(t("No Senior assigned"))}</div>
             <div class="room-stats">
-              <span>${Number(room.assigned) || 0} Assigned</span>
-              <span class="ok">${Number(room.approved) || 0} Present</span>
-              <span class="warn">${Number(room.pending) || 0} Pending</span>
-              <span class="bad">${Number(room.rejected) || 0} Rejected</span>
+              <span>${Number(room.assigned) || 0} ${escapeHtml(t("Assigned"))}</span>
+              <span class="ok">${Number(room.approved) || 0} ${escapeHtml(t("Present"))}</span>
+              <span class="warn">${Number(room.pending) || 0} ${escapeHtml(t("Pending"))}</span>
+              <span class="bad">${Number(room.rejected) || 0} ${escapeHtml(t("Rejected"))}</span>
             </div>
             <div class="room-actions">
               <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
-              ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">Send QR</button>` : ""}
+              ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">${escapeHtml(t("Send QR"))}</button>` : ""}
             </div>
           </article>`;
         })
@@ -1239,9 +1239,9 @@ function renderBoard() {
           <div class="building-group-head">
             <div>
               <h3 class="building-group-title">${escapeHtml(g.building_name)}</h3>
-              <div class="notice">${g.rooms.length} Rooms — ${gTotals.open} Open — ${gTotals.approved}/${gTotals.assigned} Present</div>
+              <div class="notice">${g.rooms.length} ${escapeHtml(t("Rooms"))} — ${gTotals.open} ${escapeHtml(t("Open"))} — ${gTotals.approved}/${gTotals.assigned} ${escapeHtml(t("Present"))}</div>
             </div>
-            <span class="badge blue">${g.rooms.length} Rooms</span>
+            <span class="badge blue">${g.rooms.length} ${escapeHtml(t("Rooms"))}</span>
           </div>
           <div class="board-cards">${cards}</div>
         </section>`;

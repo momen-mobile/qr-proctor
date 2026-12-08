@@ -16,6 +16,21 @@
     "Senior": "سينيور",
     "Head of Building": "هيد مبنى",
 
+    // Board & Chips
+    "Rooms": "القاعات",
+    "Open": "مفتوحة",
+    "Not Started": "لم تبدأ",
+    "Closed": "مغلقة",
+    "Assigned": "المكلفون",
+    "Rejected": "مرفوض",
+    "Show QR": "عرض QR",
+    "View Room": "عرض القاعة",
+    "Send QR": "إرسال QR",
+    "Control Room": "غرفة كنترول",
+    "No Senior assigned": "بدون سينيور معيّن",
+    "No matching rooms found": "لا توجد قاعات مطابقة للبحث",
+    "No rooms in your scope for this session": "لا توجد قاعات ضمن نطاقك في هذه الجلسة",
+
     // Tabs
     "Rooms Board": "لوحة القاعات",
     "Room Attendance": "حضور القاعة",

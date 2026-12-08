@@ -1,7 +1,7 @@
 (function () {
   /**
-   * Renders a QR code with High error correction (H) and the EST logo
-   * centered inside a crisp white badge so it scans reliably in print and on screen.
+   * Renders a clean, high-contrast, pure black-on-white QR code with a proper
+   * white quiet zone so every phone camera scans it reliably on screen or print.
    */
   window.renderBrandedQr = function renderBrandedQr(container, text, size = 180) {
     if (!container) return;
@@ -24,18 +24,10 @@
       text,
       width: size,
       height: size,
-      colorDark: "#0f172a",
+      colorDark: "#000000",
       colorLight: "#ffffff",
-      correctLevel: QRCode.CorrectLevel.H,
+      correctLevel: QRCode.CorrectLevel.M,
     });
-
-    const badge = document.createElement("div");
-    badge.className = "branded-qr-logo";
-    const img = document.createElement("img");
-    img.src = "/assets/est-logo.png";
-    img.alt = "EST";
-    badge.appendChild(img);
-    wrap.appendChild(badge);
 
     container.appendChild(wrap);
   };

@@ -434,9 +434,33 @@ function bindEvents() {
 
   if ($("printSheetsReloadBtn")) {
     $("printSheetsReloadBtn").addEventListener("click", () => loadPrintSheets().catch((err) => toast(err.message, "error")));
-    $("psBuilding").addEventListener("change", () => populatePrintSheetOptions(true));
-    $("psSession").addEventListener("change", () => populatePrintSheetOptions(true));
-    $("psSheet").addEventListener("change", () => renderPrintSheetsPreview());
+    $("psSearch").addEventListener("input", () => renderPrintSidebar());
+    $("psFilterPills").addEventListener("click", (e) => {
+      const pill = e.target.closest("[data-ps-filter]");
+      if (!pill) return;
+      document.querySelectorAll("#psFilterPills .ps-filter-pill").forEach((p) => p.classList.remove("active"));
+      pill.classList.add("active");
+      state.ps.filter = pill.dataset.psFilter || "ALL";
+      renderPrintSidebar();
+    });
+    $("psCentersList").addEventListener("click", (e) => {
+      const item = e.target.closest("[data-ps-center]");
+      if (!item) return;
+      selectPrintCenter(Number(item.dataset.psCenter));
+    });
+    $("psCatTabs").addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-ps-cat]");
+      if (!tab) return;
+      state.ps.cat = tab.dataset.psCat;
+      state.ps.sheetKey = null;
+      renderPrintWorkspace();
+    });
+    $("psSheetTabs").addEventListener("click", (e) => {
+      const tab = e.target.closest("[data-ps-sheet]");
+      if (!tab) return;
+      state.ps.sheetKey = tab.dataset.psSheet;
+      renderPrintWorkspace();
+    });
     $("printCurrentSheetBtn").addEventListener("click", () => triggerPaperPrint("SHEET"));
     $("printCenterSheetsBtn").addEventListener("click", () => triggerPaperPrint("CENTER"));
   }
@@ -1777,55 +1801,195 @@ function printAccounts() {
   setTimeout(() => w.print(), 250);
 }
 
+function ensurePsState() {
+  if (!state.ps) {
+    state.ps = { centers: [], buildingId: null, cat: "EST1", sheetKey: null, filter: "ALL" };
+  }
+  return state.ps;
+}
+
+function sheetCategory(sheet) {
+  if (sheet.is_assn) return "ASSN";
+  if (String(sheet.est_type || "").includes("2")) return "EST2";
+  return "EST1";
+}
+
 async function loadPrintSheets() {
   if (!$("printSheetsWrapper")) return;
+  const ps = ensurePsState();
   const data = await api("/api/print-sheets");
   state.printSheets = data;
-  const bSel = $("psBuilding");
-  const sSel = $("psSession");
-  const prevB = bSel.value;
-  const prevS = sSel.value;
 
-  bSel.innerHTML = (data.buildings || [])
-    .map((b) => `<option value="${b.id}">${escapeHtml(b.name)}</option>`)
-    .join("");
-  if (prevB && [...bSel.options].some((o) => o.value === prevB)) bSel.value = prevB;
-
-  sSel.innerHTML = `<option value="0">كل الجلسات</option>` + (data.sessions || [])
-    .map((s) => `<option value="${s.id}">${escapeHtml(s.session_name)} (${escapeHtml(s.exam_date)})</option>`)
-    .join("");
-  if (prevS && [...sSel.options].some((o) => o.value === prevS)) sSel.value = prevS;
-
-  populatePrintSheetOptions(true);
-}
-
-function getFilteredPrintSheets(mode = "SHEET") {
-  const data = state.printSheets;
-  if (!data) return [];
-  const bId = Number($("psBuilding")?.value || 0);
-  const sId = Number($("psSession")?.value || 0);
-  const sheetKey = $("psSheet")?.value || "";
-  let list = (data.sheets || []).filter((s) => (!bId || s.building_id === bId) && (!sId || s.session_id === sId));
-  if (mode === "SHEET" && sheetKey) {
-    list = list.filter((s) => s.key === sheetKey);
+  const byBuilding = new Map();
+  for (const b of data.buildings || []) {
+    byBuilding.set(b.id, {
+      building_id: b.id,
+      building_name: b.name,
+      head_name: b.head_name || "—",
+      sheets: [],
+      hasEst1: false,
+      hasEst2: false,
+      hasAssn: false,
+    });
   }
-  return list;
+  for (const s of data.sheets || []) {
+    let c = byBuilding.get(s.building_id);
+    if (!c) {
+      c = {
+        building_id: s.building_id,
+        building_name: s.building_name,
+        head_name: s.head_name || "—",
+        sheets: [],
+        hasEst1: false,
+        hasEst2: false,
+        hasAssn: false,
+      };
+      byBuilding.set(s.building_id, c);
+    }
+    const cat = sheetCategory(s);
+    const enriched = { ...s, cat };
+    c.sheets.push(enriched);
+    if (cat === "EST1") c.hasEst1 = true;
+    if (cat === "EST2") c.hasEst2 = true;
+    if (cat === "ASSN") c.hasAssn = true;
+  }
+
+  ps.centers = [...byBuilding.values()].filter((c) => c.sheets.length > 0);
+  if (!ps.buildingId || !ps.centers.some((c) => c.building_id === ps.buildingId)) {
+    ps.buildingId = ps.centers[0]?.building_id || null;
+  }
+  renderPrintSidebar();
+  renderPrintWorkspace();
 }
 
-function populatePrintSheetOptions(renderAfter = false) {
-  const sSel = $("psSheet");
-  if (!sSel || !state.printSheets) return;
-  const bId = Number($("psBuilding")?.value || 0);
-  const sessId = Number($("psSession")?.value || 0);
-  const matching = (state.printSheets.sheets || []).filter(
-    (s) => (!bId || s.building_id === bId) && (!sessId || s.session_id === sessId),
-  );
-  const prev = sSel.value;
-  sSel.innerHTML = matching.length
-    ? matching.map((s) => `<option value="${escapeHtml(s.key)}">${escapeHtml(s.sheet_name)} — ${escapeHtml(s.session_code)} (${s.rows.length})</option>`).join("")
-    : `<option value="">لا توجد شيتات</option>`;
-  if (prev && matching.some((s) => s.key === prev)) sSel.value = prev;
-  if (renderAfter) renderPrintSheetsPreview();
+function getFilteredPrintCenters() {
+  const ps = ensurePsState();
+  const q = ($("psSearch")?.value || "").trim().toLowerCase();
+  const f = ps.filter || "ALL";
+  return ps.centers.filter((c) => {
+    if (f === "EST1_2" && !(c.hasEst1 && c.hasEst2)) return false;
+    if (f === "EST1_ONLY" && !(c.hasEst1 && !c.hasEst2)) return false;
+    if (f === "EST2_ONLY" && !(c.hasEst2 && !c.hasEst1)) return false;
+    if (f === "ASSN" && !c.hasAssn) return false;
+    if (!q) return true;
+    return (
+      c.building_name.toLowerCase().includes(q) ||
+      c.head_name.toLowerCase().includes(q) ||
+      c.sheets.some(
+        (s) =>
+          s.sheet_name.toLowerCase().includes(q) ||
+          (s.senior_name || "").toLowerCase().includes(q) ||
+          s.rows.some((r) => r.name.toLowerCase().includes(q)),
+      )
+    );
+  });
+}
+
+function renderPrintSidebar() {
+  const ps = ensurePsState();
+  const listEl = $("psCentersList");
+  if (!listEl) return;
+  const filtered = getFilteredPrintCenters();
+  $("psCenterCount").textContent = `${filtered.length} Centers`;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty" style="color:#94a3b8;padding:24px">No matching centers</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered
+    .map((c) => {
+      const active = c.building_id === ps.buildingId ? "active" : "";
+      const badges = [
+        c.hasEst1 ? `<span class="ps-badge ps-badge-est1">EST1</span>` : "",
+        c.hasEst2 ? `<span class="ps-badge ps-badge-est2">EST2</span>` : "",
+        c.hasAssn ? `<span class="ps-badge ps-badge-assn">ASSN</span>` : "",
+      ].join("");
+      return `
+        <button type="button" class="ps-center-item ${active}" data-ps-center="${c.building_id}">
+          <div class="ps-center-name">${escapeHtml(c.building_name)}</div>
+          <div class="ps-center-sub">Head: ${escapeHtml(c.head_name)}</div>
+          <div class="ps-center-badges">
+            ${badges}
+            <span class="ps-badge ps-badge-count">${c.sheets.length} sheets</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function selectPrintCenter(buildingId) {
+  const ps = ensurePsState();
+  ps.buildingId = buildingId;
+  ps.sheetKey = null;
+  renderPrintSidebar();
+  renderPrintWorkspace();
+}
+
+function renderPrintWorkspace(printAllCenter = false) {
+  const ps = ensurePsState();
+  const center = ps.centers.find((c) => c.building_id === ps.buildingId) || ps.centers[0];
+  const wrapper = $("printSheetsWrapper");
+  if (!center || !wrapper) {
+    if (wrapper) wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات متاحة</div></div>`;
+    return;
+  }
+  ps.buildingId = center.building_id;
+
+  const totalPeople = center.sheets.reduce((acc, s) => acc + s.rows.length, 0);
+  $("psCenterTitle").textContent = center.building_name;
+  $("psCenterMeta").textContent = `Head: ${center.head_name} • ${center.sheets.length} Sheets • ${totalPeople} Assignments (Synced from DB)`;
+
+  const cats = [
+    { key: "EST1", label: "EST 1", cls: "active-est1" },
+    { key: "EST2", label: "EST 2", cls: "active-est2" },
+    { key: "ASSN", label: "ASSN", cls: "active-assn" },
+  ].map((cat) => ({
+    ...cat,
+    sheets: center.sheets.filter((s) => s.cat === cat.key),
+  })).filter((cat) => cat.sheets.length > 0);
+
+  if (!cats.some((c) => c.key === ps.cat)) {
+    ps.cat = cats[0]?.key || "EST1";
+  }
+
+  $("psCatTabs").innerHTML = cats
+    .map((cat) => {
+      const active = cat.key === ps.cat ? cat.cls : "";
+      return `<button type="button" class="ps-cat-tab ${active}" data-ps-cat="${cat.key}">${cat.label} (${cat.sheets.length})</button>`;
+    })
+    .join("");
+
+  const activeCatSheets = cats.find((c) => c.key === ps.cat)?.sheets || [];
+  if (!ps.sheetKey || !activeCatSheets.some((s) => s.key === ps.sheetKey)) {
+    ps.sheetKey = activeCatSheets[0]?.key || null;
+  }
+
+  $("psSheetTabs").innerHTML = activeCatSheets
+    .map((s) => {
+      const active = s.key === ps.sheetKey ? "active" : "";
+      return `<button type="button" class="ps-sheet-tab ${active}" data-ps-sheet="${escapeHtml(s.key)}">${escapeHtml(s.sheet_name)} (${s.rows.length})</button>`;
+    })
+    .join("");
+
+  const sheetsToRender = printAllCenter
+    ? center.sheets
+    : activeCatSheets.filter((s) => s.key === ps.sheetKey);
+
+  if (!sheetsToRender.length) {
+    wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات في هذا القسم</div></div>`;
+    return;
+  }
+
+  const { htmlOut, qrTargets } = buildPaperRegisterPages(sheetsToRender);
+  wrapper.innerHTML = `<div class="pages-wrapper">${htmlOut}</div>`;
+  for (const t of qrTargets) {
+    const el = document.getElementById(t.id);
+    if (el && typeof window.renderBrandedQr === "function") {
+      window.renderBrandedQr(el, t.url, 86);
+    }
+  }
 }
 
 function computeRoomSpans(rowsSlice) {
@@ -1900,21 +2064,20 @@ function buildPaperRegisterPages(sheets) {
           <div>
             <div class="top-header">
               <div class="logo-box">
-                ${boardUrl ? `<div id="${qrId}" class="print-qr-slot" title="امسح الكود لفتح كشف السينيور مباشرة"></div>` : `<img src="/assets/est-logo.png" alt="EST Logo" />`}
-                <div class="print-qr-caption">
-                  <strong>${escapeHtml(sheet.senior_name || "Senior")}</strong>
-                  <span>Scan for Attendance</span>
-                </div>
+                <img src="/assets/est-logo.png" alt="EST Logo" />
               </div>
               <div class="title-box">
                 <div class="main-title">PROCTOR ATTENDANCE &amp; ASSIGNMENT REGISTER ${assnBadge}</div>
                 <div class="center-subtitle">Center: <strong>${escapeHtml(sheet.building_name)}</strong></div>
               </div>
-              <div class="meta-box">
-                <div class="meta-line">Date: <strong>${escapeHtml(sheet.exam_date)}</strong></div>
-                <div class="meta-line">EST Type: <strong>${escapeHtml(sheet.est_type)}</strong></div>
-                <div class="meta-line">Sheet: <strong>${escapeHtml(sheet.sheet_name)}</strong></div>
-                ${pageSub}
+              <div class="meta-qr-wrap">
+                <div class="meta-box">
+                  <div class="meta-line">Date: <strong>${escapeHtml(sheet.exam_date)}</strong></div>
+                  <div class="meta-line">EST Type: <strong>${escapeHtml(sheet.est_type)}</strong></div>
+                  <div class="meta-line">Sheet: <strong>${escapeHtml(sheet.sheet_name)}</strong></div>
+                  ${pageSub}
+                </div>
+                ${boardUrl ? `<div class="print-qr-block"><div id="${qrId}" class="print-qr-slot"></div><div class="print-qr-label">Scan Floor</div></div>` : ""}
               </div>
             </div>
             <div class="header-divider"></div>
@@ -1948,32 +2111,14 @@ function buildPaperRegisterPages(sheets) {
   return { htmlOut, qrTargets };
 }
 
-function renderPrintSheetsPreview(mode = "SHEET") {
-  const wrapper = $("printSheetsWrapper");
-  if (!wrapper) return;
-  const sheets = getFilteredPrintSheets(mode);
-  if (!sheets.length) {
-    wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات مطابقة للاختيار الحالي</div></div>`;
-    return;
-  }
-  const { htmlOut, qrTargets } = buildPaperRegisterPages(sheets);
-  wrapper.innerHTML = `<div class="pages-wrapper">${htmlOut}</div>`;
-  for (const t of qrTargets) {
-    const el = document.getElementById(t.id);
-    if (el && typeof window.renderBrandedQr === "function") {
-      window.renderBrandedQr(el, t.url, 68);
-    }
-  }
-}
-
 function triggerPaperPrint(mode) {
-  renderPrintSheetsPreview(mode);
+  renderPrintWorkspace(mode === "CENTER");
   setTimeout(() => {
     window.print();
     if (mode === "CENTER") {
-      setTimeout(() => renderPrintSheetsPreview("SHEET"), 300);
+      setTimeout(() => renderPrintWorkspace(false), 300);
     }
-  }, 200);
+  }, 220);
 }
 
 window.addEventListener("beforeunload", stopQrTimer);

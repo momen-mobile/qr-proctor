@@ -8,7 +8,8 @@
   const state = {
     data: null,
     sessionId: initialSessionId,
-    search: initialSheet,
+    sheetFilter: initialSheet,
+    search: "",
     statusFilter: "ALL",
   };
 
@@ -149,8 +150,43 @@
     if (!d) return;
     const q = state.search.trim().toLowerCase();
     const filter = state.statusFilter;
+    const sf = (state.sheetFilter || "").trim().toLowerCase();
 
-    const filteredRooms = (d.rooms || [])
+    const banner = $("sheetFilterBanner");
+    if (banner) {
+      if (sf) {
+        $("sheetFilterText").textContent = `عرض الدور الممسوح فقط: ${state.sheetFilter}`;
+        banner.hidden = false;
+      } else {
+        banner.hidden = true;
+      }
+    }
+
+    let baseRooms = d.rooms || [];
+    if (sf) {
+      const exact = baseRooms.filter((rm) => String(rm.floor_label || "").trim().toLowerCase() === sf);
+      baseRooms = exact.length ? exact : baseRooms.filter((rm) => String(rm.floor_label || "").trim().toLowerCase().includes(sf));
+    }
+
+    // Update summary KPIs for the currently scoped floor/rooms
+    let sPeople = 0, sApproved = 0, sPending = 0, sMissing = 0;
+    for (const rm of baseRooms) {
+      for (const p of rm.people || []) {
+        sPeople++;
+        const st = statusInfo(p.attendance_status);
+        if (st.group === "APPROVED") sApproved++;
+        else if (st.group === "PENDING_APPROVAL") sPending++;
+        else sMissing++;
+      }
+    }
+    $("seniorSummary").innerHTML = `
+      <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">إجمالي القاعات</div></div>
+      <div class="stat"><div class="value">${sPeople}</div><div class="label">إجمالي المسؤول عنهم</div></div>
+      <div class="stat ok"><div class="value">${sApproved}</div><div class="label">تم الاعتماد</div></div>
+      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">بانتظار / لم يسجل</div></div>
+    `;
+
+    const filteredRooms = baseRooms
       .map((rm) => {
         const roomMatches =
           !q ||
@@ -290,8 +326,11 @@
     }
   });
 
-  if (initialSheet) {
-    $("seniorSearch").value = initialSheet;
+  if ($("showAllSheetsBtn")) {
+    $("showAllSheetsBtn").addEventListener("click", () => {
+      state.sheetFilter = "";
+      renderRooms();
+    });
   }
 
   loadBoard(initialSessionId);

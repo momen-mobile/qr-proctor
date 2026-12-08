@@ -311,34 +311,50 @@
       </section>
 
       <section class="panel" id="panel-print-sheets">
-        <div class="card no-print">
-          <div class="toolbar">
-            <div>
-              <h2 style="margin:0">طباعة الشيتات الورقية مع QR السينيور</h2>
-              <p class="card-sub" style="margin:4px 0 0">كل البيانات متزامنة 100% من قاعدة البيانات. يظهر كود QR (وبداخله لوجو EST) في أعلى يسار كل صفحة ليفتح السينيور كشفه مباشرة بدون يوزر أو باسورد.</p>
+        <div class="ps-dashboard" dir="ltr">
+          <aside class="ps-sidebar no-print">
+            <div class="ps-sidebar-header">
+              <div class="ps-sidebar-title">
+                <span>EST Proctors Register</span>
+                <span id="psCenterCount" class="ps-badge ps-badge-est1">0 Centers</span>
+              </div>
+              <input id="psSearch" class="ps-search-input" type="search" placeholder="Search center, head, or senior...">
+              <div class="ps-filter-pills" id="psFilterPills">
+                <button type="button" class="ps-filter-pill active" data-ps-filter="ALL">All</button>
+                <button type="button" class="ps-filter-pill" data-ps-filter="EST1_2">EST 1+2</button>
+                <button type="button" class="ps-filter-pill" data-ps-filter="EST1_ONLY">EST 1</button>
+                <button type="button" class="ps-filter-pill" data-ps-filter="EST2_ONLY">EST 2</button>
+                <button type="button" class="ps-filter-pill" data-ps-filter="ASSN">ASSN</button>
+              </div>
             </div>
-            <div class="btn-row">
-              <button id="printSheetsReloadBtn" class="btn secondary small" type="button">تحديث من الداتا بيز</button>
-              <button id="printCurrentSheetBtn" class="btn teal" type="button">🖨️ طباعة الشيت الحالي</button>
-              <button id="printCenterSheetsBtn" class="btn" type="button">🖨️ طباعة المركز بالكامل</button>
+            <div id="psCentersList" class="ps-centers-list">
+              <div class="empty" style="color:#94a3b8;padding:24px">Loading centers...</div>
             </div>
-          </div>
-          <div class="grid three" style="margin-top:14px">
-            <div class="field">
-              <label for="psBuilding">المركز / المبنى</label>
-              <select id="psBuilding"></select>
+          </aside>
+
+          <div class="ps-workspace">
+            <div class="ps-topbar no-print">
+              <div>
+                <h2 id="psCenterTitle" style="margin:0;font-size:18px;color:#0f172a">—</h2>
+                <div id="psCenterMeta" class="ps-center-meta">—</div>
+              </div>
+              <div class="btn-row">
+                <button id="printSheetsReloadBtn" class="btn secondary small" type="button">🔄 تحديث من DB</button>
+                <button id="printCurrentSheetBtn" class="btn teal" type="button">🖨️ Print Current Sheet</button>
+                <button id="printCenterSheetsBtn" class="btn" type="button" style="background:#0f172a">🖨️ Print Whole Center</button>
+              </div>
             </div>
-            <div class="field">
-              <label for="psSession">الجلسة</label>
-              <select id="psSession"></select>
+
+            <div class="ps-tabs-bar no-print">
+              <div id="psCatTabs" class="ps-cat-tabs"></div>
+              <div id="psSheetTabs" class="ps-sheet-tabs"></div>
             </div>
-            <div class="field">
-              <label for="psSheet">الشيت / الدور</label>
-              <select id="psSheet"></select>
+
+            <div id="printSheetsWrapper" class="ps-wrapper">
+              <div class="empty">اختر مركزًا من القائمة لعرض الشيت والطباعة...</div>
             </div>
           </div>
         </div>
-        <div id="printSheetsWrapper" class="ps-wrapper"><div class="empty">اختر المركز والشيت للمعاينة والطباعة...</div></div>
       </section>
 
       <section class="panel" id="panel-import">

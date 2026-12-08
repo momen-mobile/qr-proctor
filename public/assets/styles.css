@@ -215,7 +215,7 @@ select:focus {
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
 th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { background: #f1f5f9; font-size: 12px; color: #475569; position: sticky; top: 0; }
-tr:last-child td { border-bottom: 0; }
+tr:last-child td:not(.register-table td) { border-bottom: 0; }
 tbody tr:hover { background: #f8fafc; }
 .empty { padding: 30px; text-align: center; color: var(--muted); font-size: 14px; }
 .list { display: grid; gap: 10px; }
@@ -701,6 +701,7 @@ table { font-size: 14px; }
   height: 9mm; border: 1px solid #94a3b8; vertical-align: middle;
   padding: .4mm 1.5mm; font-size: 9pt; color: #0f172a; overflow: hidden;
 }
+.register-table tr:last-child td { border-bottom: 1px solid #94a3b8 !important; }
 .odd-row td { background: #ffffff; }
 .even-row td { background: #f1f5f9; }
 td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt; text-align: center; line-height: 1.2; }

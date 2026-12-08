@@ -192,8 +192,12 @@ async function init() {
   }
 }
 
+function t(s) {
+  return window.EST_I18N ? window.EST_I18N.t(s) : s;
+}
+
 function loaderHtml(text = "Loading...") {
-  return `<div class="loader-box"><div class="spinner"></div><span>${escapeHtml(text)}</span></div>`;
+  return `<div class="loader-box"><div class="spinner"></div><span>${escapeHtml(t(text))}</span></div>`;
 }
 
 async function enterApp() {
@@ -1955,7 +1959,7 @@ function renderPrintSidebar() {
   }
 
   let html = filtered
-    .map((c) => {
+    .map((c, idx) => {
       const active = c.building_id === ps.buildingId ? "active" : "";
       const badges = [
         c.hasEst1 ? `<span class="ps-badge ps-badge-est1">EST1</span>` : "",
@@ -1964,8 +1968,13 @@ function renderPrintSidebar() {
       ].join("");
       return `
         <button type="button" class="ps-center-item ${active}" data-ps-center="${c.building_id}">
-          <div class="ps-center-name">${escapeHtml(c.building_name)}</div>
-          <div class="ps-center-sub">Head: ${escapeHtml(c.head_name)}</div>
+          <div class="ps-center-row">
+            <span class="ps-center-num">${idx + 1}</span>
+            <div class="ps-center-info">
+              <div class="ps-center-name">${escapeHtml(c.building_name)}</div>
+              <div class="ps-center-sub">Head: ${escapeHtml(c.head_name)}</div>
+            </div>
+          </div>
           <div class="ps-center-badges">
             ${badges}
             <span class="ps-badge ps-badge-count">${c.sheets.length} sheets</span>
@@ -2321,5 +2330,9 @@ async function deletePsRow(assignmentId, name) {
   }
 }
 
+window.addEventListener("est:langchange", () => {
+  if (state.board) renderBoard();
+  if (state.accounts) renderAccounts();
+});
 window.addEventListener("beforeunload", stopQrTimer);
 document.addEventListener("DOMContentLoaded", init);

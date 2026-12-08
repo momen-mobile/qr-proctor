@@ -339,5 +339,12 @@
     });
   }
 
+  window.addEventListener("est:langchange", () => {
+    if (state.data) {
+      renderHeaderAndSessions();
+      renderRooms();
+    }
+  });
+
   loadBoard(initialSessionId);
 })();

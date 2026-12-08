@@ -1,5 +1,6 @@
 (function () {
   const params = new URLSearchParams(location.search);
+  const shortCode = params.get("c") || "";
   const token = params.get("token") || "";
   const initialSessionId = Number(params.get("session_id") || 0) || null;
   const initialSheet = params.get("sheet") || "";
@@ -9,6 +10,7 @@
     data: null,
     sessionId: initialSessionId,
     sheetFilter: initialSheet,
+    sheetFilterCleared: false,
     search: "",
     statusFilter: "ALL",
   };
@@ -61,7 +63,8 @@
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify({
-          token,
+          c: shortCode || undefined,
+          token: token || undefined,
           session_id: state.sessionId,
           room_id: roomId,
           proctor_ids: proctorIds,
@@ -93,12 +96,14 @@
   }
 
   async function loadBoard(sessionId = null) {
-    if (!token) {
+    if (!shortCode && !token) {
       showError("الرابط لا يحتوي على رمز دخول. اطلب رابطًا جديدًا من الإدارة.");
       return;
     }
     try {
-      const qs = new URLSearchParams({ token });
+      const qs = new URLSearchParams();
+      if (shortCode) qs.set("c", shortCode);
+      else qs.set("token", token);
       if (sessionId) qs.set("session_id", String(sessionId));
       const res = await fetch(`/api/public/senior-board?${qs.toString()}`, { credentials: "same-origin" });
       const data = await res.json().catch(() => ({}));
@@ -113,6 +118,9 @@
 
       state.data = data;
       state.sessionId = data.selected_session_id;
+      if (!state.sheetFilterCleared && !state.sheetFilter && data.sheet_filter) {
+        state.sheetFilter = data.sheet_filter;
+      }
       $("seniorError").hidden = true;
       $("seniorContent").hidden = false;
       renderHeaderAndSessions();
@@ -329,6 +337,7 @@
   if ($("showAllSheetsBtn")) {
     $("showAllSheetsBtn").addEventListener("click", () => {
       state.sheetFilter = "";
+      state.sheetFilterCleared = true;
       renderRooms();
     });
   }

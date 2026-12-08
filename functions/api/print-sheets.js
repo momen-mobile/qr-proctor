@@ -1,6 +1,6 @@
 import { getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, requireUser } from "../../lib/http.mjs";
-import { issueSeniorBoardToken } from "../../lib/security.mjs";
+import { ensureBoardShortLinks, issueSeniorBoardToken } from "../../lib/security.mjs";
 
 /**
  * GET /api/print-sheets?building_id=&session_id=
@@ -128,9 +128,21 @@ export async function onRequestGet({ request, env }) {
       }),
     );
 
+    const shortEntries = [...sheetMap.values()]
+      .filter((s) => s.senior_id)
+      .map((s) => ({
+        seniorProctorId: s.senior_id,
+        sessionId: s.session_id,
+        sheetName: s.sheet_name,
+      }));
+    const shortCodeMap = await ensureBoardShortLinks(sql, env, shortEntries);
+
     const sheets = [...sheetMap.values()].map((s) => ({
       ...s,
       board_token: s.senior_id ? tokenBySeniorId.get(s.senior_id) || null : null,
+      short_code: s.senior_id
+        ? shortCodeMap.get(`${s.senior_id}|${s.session_id || 0}|${String(s.sheet_name || "").trim()}`) || null
+        : null,
     }));
 
     return jsonResponse({

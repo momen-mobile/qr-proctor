@@ -1545,6 +1545,7 @@ function getFilteredAccountBuildings() {
       head_mobile: headSenior?.mobile_normalized || "",
       head_senior_id: headSenior?.senior_id || null,
       head_board_token: headSenior?.board_token || null,
+      head_short_code: headSenior?.short_code || null,
       default_password: defaultPass,
       control_rooms: controlByBuilding.get(b.id) || [],
       seniorsMap: new Map(),
@@ -1566,6 +1567,7 @@ function getFilteredAccountBuildings() {
         password: defaultPass,
         mobile: a.mobile_normalized || "",
         board_token: a.board_token || null,
+        short_code: a.short_code || null,
         is_head: isHead,
         rooms: [],
       });
@@ -1586,7 +1588,7 @@ function getFilteredAccountBuildings() {
   for (const b of byBuilding.values()) {
     if (b.head_senior_id && !b.seniorsMap.has(b.head_senior_id)) {
       const hs = (data.seniors || []).find((s) => s.senior_id === b.head_senior_id);
-      if (hs) b.seniorsMap.set(hs.senior_id, { senior_id: hs.senior_id, full_name: hs.full_name, username: hs.username, password: defaultPass, mobile: hs.mobile_normalized || "", board_token: hs.board_token || null, is_head: true, rooms: [] });
+      if (hs) b.seniorsMap.set(hs.senior_id, { senior_id: hs.senior_id, full_name: hs.full_name, username: hs.username, password: defaultPass, mobile: hs.mobile_normalized || "", board_token: hs.board_token || null, short_code: hs.short_code || null, is_head: true, rooms: [] });
     }
   }
 
@@ -1605,7 +1607,8 @@ function getFilteredAccountBuildings() {
   return result;
 }
 
-function seniorBoardLink(boardToken) {
+function seniorBoardLink(boardToken, shortCode = null) {
+  if (shortCode) return `${location.origin}/senior.html?c=${encodeURIComponent(shortCode)}`;
   if (!boardToken) return "";
   return `${location.origin}/senior.html?token=${encodeURIComponent(boardToken)}`;
 }
@@ -1642,7 +1645,7 @@ function openSeniorQrModal(payload) {
 }
 
 function accountShareText(person, buildingName, defaultPass) {
-  const boardUrl = seniorBoardLink(person.board_token);
+  const boardUrl = seniorBoardLink(person.board_token, person.short_code);
   const lines = [
     `مرحبًا ${person.full_name}`,
     `لوحة المتابعة الخاصة بك في EST (${buildingName})`,
@@ -1683,8 +1686,8 @@ function renderAccounts() {
         ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" • ")
         : "لا توجد غرفة كنترول مسجلة";
       const headPhone = g.head_mobile || "";
-      const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, board_token: g.head_board_token, rooms: [] };
-      const headBoardLink = seniorBoardLink(headPerson.board_token || g.head_board_token);
+      const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, board_token: g.head_board_token, short_code: g.head_short_code, rooms: [] };
+      const headBoardLink = seniorBoardLink(headPerson.board_token || g.head_board_token, headPerson.short_code || g.head_short_code);
       const headWa = headPhone ? waLink(headPhone, accountShareText(headPerson, g.building_name, g.default_password)) : null;
       const headQrPayload = headBoardLink
         ? encodeURIComponent(JSON.stringify({ name: g.head_name, is_head: true, building_name: g.building_name, board_link: headBoardLink, wa_url: headWa }))
@@ -1693,7 +1696,7 @@ function renderAccounts() {
       const rowsHtml = g.seniors.length
         ? g.seniors
             .map((s) => {
-              const boardLink = seniorBoardLink(s.board_token);
+              const boardLink = seniorBoardLink(s.board_token, s.short_code);
               const wa = waLink(s.mobile, accountShareText(s, g.building_name, g.default_password));
               const phone = formatPhoneDisplay(s.mobile);
               const copyPayload = encodeURIComponent(JSON.stringify({ name: s.full_name, username: s.username, password: s.password, link: location.origin + "/", board_link: boardLink }));
@@ -2020,9 +2023,11 @@ function buildPaperRegisterPages(sheets) {
   for (const sheet of sheets) {
     const rows = sheet.rows || [];
     const totalPages = Math.max(1, Math.ceil(rows.length / ROWS_PER_PAGE));
-    const boardUrl = sheet.board_token
-      ? `${location.origin}/senior.html?token=${encodeURIComponent(sheet.board_token)}&session_id=${sheet.session_id}&sheet=${encodeURIComponent(sheet.sheet_name)}`
-      : "";
+    const boardUrl = sheet.short_code
+      ? `${location.origin}/senior.html?c=${encodeURIComponent(sheet.short_code)}`
+      : sheet.board_token
+        ? `${location.origin}/senior.html?token=${encodeURIComponent(sheet.board_token)}&session_id=${sheet.session_id}&sheet=${encodeURIComponent(sheet.sheet_name)}`
+        : "";
 
     for (let pIdx = 0; pIdx < totalPages; pIdx++) {
       const start = pIdx * ROWS_PER_PAGE;

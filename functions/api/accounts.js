@@ -1,6 +1,6 @@
 import { getEnvValue, getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, requireUser } from "../../lib/http.mjs";
-import { issueSeniorBoardToken } from "../../lib/security.mjs";
+import { ensureBoardShortLinks, issueSeniorBoardToken } from "../../lib/security.mjs";
 
 export async function onRequestGet({ request, env }) {
   try {
@@ -60,14 +60,22 @@ export async function onRequestGet({ request, env }) {
     );
     const boardTokenBySeniorId = new Map(tokenEntries);
 
+    const shortCodeMap = await ensureBoardShortLinks(
+      sql,
+      env,
+      allSeniors.map((s) => ({ seniorProctorId: s.senior_id, sessionId: null, sheetName: null })),
+    );
+
     const seniorsWithTokens = allSeniors.map((s) => ({
       ...s,
       board_token: boardTokenBySeniorId.get(s.senior_id) || null,
+      short_code: shortCodeMap.get(`${s.senior_id}|0|`) || null,
     }));
 
     const assignmentsWithTokens = assignments.map((a) => ({
       ...a,
       board_token: boardTokenBySeniorId.get(a.senior_id) || null,
+      short_code: shortCodeMap.get(`${a.senior_id}|0|`) || null,
     }));
 
     return jsonResponse({

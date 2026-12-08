@@ -1,34 +1,56 @@
 import { getSql, jsonResponse } from "../../../lib/db.mjs";
 import { errorResponse, getClientIp, readJson, requireInt } from "../../../lib/http.mjs";
 import { intArrayLiteral, resolveScope, scopeLabel } from "../../../lib/scope.mjs";
-import { verifySeniorBoardToken } from "../../../lib/security.mjs";
+import { resolveBoardShortCode, verifySeniorBoardToken } from "../../../lib/security.mjs";
+
+async function resolveBoardAuth(sql, env, token, shortCode) {
+  if (shortCode) {
+    const link = await resolveBoardShortCode(sql, shortCode);
+    if (!link) return { valid: false, errorCode: "INVALID_BOARD_TOKEN", status: 401 };
+    return {
+      valid: true,
+      seniorProctorId: link.senior_proctor_id,
+      defaultSessionId: link.session_id || null,
+      sheetFilter: link.sheet_name || null,
+    };
+  }
+  if (token) {
+    const verified = await verifySeniorBoardToken(token, env);
+    if (!verified.valid) return { valid: false, errorCode: verified.errorCode, status: 401 };
+    return {
+      valid: true,
+      seniorProctorId: verified.seniorProctorId,
+      defaultSessionId: null,
+      sheetFilter: null,
+    };
+  }
+  return { valid: false, errorCode: "MISSING_BOARD_TOKEN", status: 400 };
+}
 
 /**
- * GET /api/public/senior-board?token=...&session_id=...
+ * GET /api/public/senior-board?c=... (or ?token=...)&session_id=...
  * Passwordless board for a Head of Building or Senior Proctor.
  * Shows every room and every person they are responsible for.
  */
 export async function onRequestGet({ request, env }) {
   try {
     const url = new URL(request.url);
+    const shortCode = String(url.searchParams.get("c") || "").trim();
     const token = String(url.searchParams.get("token") || "").trim();
-    if (!token) {
-      return jsonResponse({ valid: false, error_code: "MISSING_BOARD_TOKEN" }, 400);
-    }
-
-    const verified = await verifySeniorBoardToken(token, env);
-    if (!verified.valid) {
-      return jsonResponse({ valid: false, error_code: verified.errorCode }, 401);
-    }
-
     const sql = getSql(env);
+
+    const auth = await resolveBoardAuth(sql, env, token, shortCode);
+    if (!auth.valid) {
+      return jsonResponse({ valid: false, error_code: auth.errorCode }, auth.status);
+    }
+
     const spRows = await sql`
       SELECT sp.id AS senior_proctor_id, sp.user_id, sp.full_name,
              sp.is_head_of_building, sp.is_co_senior, sp.mobile_normalized,
              u.role, u.is_active AS user_active
       FROM senior_proctors sp
       JOIN users u ON u.id = sp.user_id
-      WHERE sp.id = ${verified.seniorProctorId} AND sp.is_active = TRUE AND u.is_active = TRUE
+      WHERE sp.id = ${auth.seniorProctorId} AND sp.is_active = TRUE AND u.is_active = TRUE
       LIMIT 1
     `;
     if (spRows.length === 0) {
@@ -43,7 +65,7 @@ export async function onRequestGet({ request, env }) {
     `;
 
     const requestedSessionRaw = url.searchParams.get("session_id");
-    let selectedSessionId = requestedSessionRaw ? Number(requestedSessionRaw) : null;
+    let selectedSessionId = requestedSessionRaw ? Number(requestedSessionRaw) : auth.defaultSessionId;
     if (selectedSessionId && !sessions.some((s) => s.id === selectedSessionId)) {
       selectedSessionId = null;
     }
@@ -159,6 +181,7 @@ export async function onRequestGet({ request, env }) {
       },
       sessions,
       selected_session_id: selectedSessionId,
+      sheet_filter: auth.sheetFilter,
       buildings: [...buildingsMap.values()],
       summary: {
         total_rooms: rooms.length,
@@ -182,12 +205,13 @@ export async function onRequestGet({ request, env }) {
 export async function onRequestPost({ request, env }) {
   try {
     const body = await readJson(request);
+    const shortCode = String(body.c || "").trim();
     const token = String(body.token || "").trim();
-    if (!token) return jsonResponse({ ok: false, error: "MISSING_BOARD_TOKEN" }, 400);
+    const sql = getSql(env);
 
-    const verified = await verifySeniorBoardToken(token, env);
-    if (!verified.valid) {
-      return jsonResponse({ ok: false, error: verified.errorCode }, 401);
+    const auth = await resolveBoardAuth(sql, env, token, shortCode);
+    if (!auth.valid) {
+      return jsonResponse({ ok: false, error: auth.errorCode }, auth.status);
     }
 
     const sessionId = requireInt(body.session_id, "session_id");
@@ -206,12 +230,11 @@ export async function onRequestPost({ request, env }) {
       return jsonResponse({ ok: false, error: "proctor_id or proctor_ids is required" }, 400);
     }
 
-    const sql = getSql(env);
     const spRows = await sql`
       SELECT sp.id AS senior_proctor_id, sp.user_id, sp.full_name, u.role
       FROM senior_proctors sp
       JOIN users u ON u.id = sp.user_id
-      WHERE sp.id = ${verified.seniorProctorId} AND sp.is_active = TRUE AND u.is_active = TRUE
+      WHERE sp.id = ${auth.seniorProctorId} AND sp.is_active = TRUE AND u.is_active = TRUE
       LIMIT 1
     `;
     if (spRows.length === 0) {

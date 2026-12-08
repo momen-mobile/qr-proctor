@@ -1,23 +1,23 @@
 const REPORT_TYPES = {
-  FULL_EXAM: "تقرير الحضور الكامل",
-  BUILDING: "تقرير حسب المبنى",
-  ROOM: "تقرير حسب القاعة",
-  SENIOR: "تقرير حسب السينيور",
-  MISSING: "المراقبون الغائبون",
-  PENDING: "طلبات بانتظار الموافقة",
-  REJECTED: "الطلبات المرفوضة",
-  REPLACEMENTS: "سجل البدلاء",
-  MANUAL: "الإدخال اليدوي",
-  AUDIT: "سجل التدقيق",
+  FULL_EXAM: "Full Attendance Report",
+  BUILDING: "Report by Building",
+  ROOM: "Report by Room",
+  SENIOR: "Report by Senior",
+  MISSING: "Missing / Absent Proctors",
+  PENDING: "Pending Requests",
+  REJECTED: "Rejected Requests",
+  REPLACEMENTS: "Replacements Log",
+  MANUAL: "Manual Entries",
+  AUDIT: "Audit Log",
 };
 
 const STATUS = {
-  NOT_REQUESTED: ["لم يسجل", ""],
-  PENDING_APPROVAL: ["بانتظار الموافقة", "warn"],
-  PRESENT_APPROVED: ["معتمد", "ok"],
-  MANUALLY_ADDED_APPROVED: ["إدخال يدوي", "ok"],
-  REJECTED: ["مرفوض", "bad"],
-  ABSENT: ["غائب", "bad"],
+  NOT_REQUESTED: ["Not Checked In", ""],
+  PENDING_APPROVAL: ["Pending Approval", "warn"],
+  PRESENT_APPROVED: ["Present", "ok"],
+  MANUALLY_ADDED_APPROVED: ["Manual Entry", "ok"],
+  REJECTED: ["Rejected", "bad"],
+  ABSENT: ["Absent", "bad"],
 };
 
 const state = {
@@ -132,8 +132,8 @@ function attachSelectSearch(el) {
   const input = document.createElement("input");
   input.type = "search";
   input.className = "select-search";
-  input.placeholder = "ابحث في القائمة...";
-  input.setAttribute("aria-label", "بحث في القائمة");
+  input.placeholder = "Search list...";
+  input.setAttribute("aria-label", "Search list");
   el.parentNode.insertBefore(input, el);
   el._searchInput = input;
 
@@ -195,7 +195,7 @@ async function init() {
 async function enterApp() {
   showApp();
   $("userName").textContent = state.user.full_name || state.user.username;
-  $("userRole").textContent = state.user.role === "ADMIN" ? "إدارة" : "سينيور";
+  $("userRole").textContent = state.user.role === "ADMIN" ? "Admin" : "Senior";
   const isAdmin = state.user.role === "ADMIN";
   document.querySelectorAll("[data-admin]").forEach((el) => {
     el.hidden = !isAdmin;
@@ -211,7 +211,7 @@ function bindEvents() {
     errorEl.hidden = true;
     const btn = $("loginBtn");
     btn.disabled = true;
-    btn.textContent = "جاري الدخول...";
+    btn.textContent = "Signing in...";
     try {
       const res = await api("/api/auth/login", {
         method: "POST",
@@ -223,13 +223,13 @@ function bindEvents() {
       state.csrf = res.csrf_token;
       state.user = res.user;
       await enterApp();
-      toast("تم تسجيل الدخول", "ok");
+      toast("Signed in successfully", "ok");
     } catch (err) {
       errorEl.textContent = err.message;
       errorEl.hidden = false;
     } finally {
       btn.disabled = false;
-      btn.textContent = "تسجيل الدخول";
+      btn.textContent = "Sign In";
     }
   });
 
@@ -245,7 +245,7 @@ function bindEvents() {
     state.dashboard = null;
     $("password").value = "";
     showLogin();
-    toast("تم تسجيل الخروج");
+    toast("Signed out");
   });
 
   document.querySelectorAll(".tab").forEach((tab) => {
@@ -329,10 +329,10 @@ function bindEvents() {
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      toast("تم نسخ الرابط", "ok");
+      toast("Link copied", "ok");
     } catch {
       $("checkinLink").select();
-      toast("اضغط Ctrl+C لنسخ الرابط");
+      toast("Press Ctrl+C to copy link");
     }
   });
   $("printQrBtn").addEventListener("click", () => printRoomQr());
@@ -363,7 +363,7 @@ function bindEvents() {
           reason: $("reassignReason").value.trim() || "Dynamic adjustment",
         },
       });
-      toast("تم تنفيذ إعادة التوزيع", "ok");
+      toast("Reassignment completed", "ok");
       if (state.dashboard) await loadRoom();
     } catch (err) {
       toast(err.message, "error");
@@ -382,7 +382,7 @@ function bindEvents() {
           reason: $("replacementReason").value.trim(),
         },
       });
-      toast("تم إرسال طلب البديل", "ok");
+      toast("Replacement request submitted", "ok");
       $("replacementReason").value = "";
       await loadReplacements();
     } catch (err) {
@@ -397,7 +397,7 @@ function bindEvents() {
     const id = Number(button.dataset.approve);
     const select = document.querySelector(`[data-replacement-for="${id}"]`);
     const notes = document.querySelector(`[data-notes-for="${id}"]`);
-    if (!select || !select.value) return toast("اختر المراقب البديل أولًا", "error");
+    if (!select || !select.value) return toast("Select a replacement proctor first", "error");
     try {
       await api("/api/replacements/approve", {
         method: "POST",
@@ -407,7 +407,7 @@ function bindEvents() {
           resolution_notes: notes ? notes.value.trim() : "",
         },
       });
-      toast("تم اعتماد البديل", "ok");
+      toast("Replacement approved", "ok");
       await loadReplacements();
     } catch (err) {
       toast(err.message, "error");
@@ -491,7 +491,7 @@ function bindEvents() {
           const payload = JSON.parse(decodeURIComponent(qrBtn.dataset.seniorQr || ""));
           openSeniorQrModal(payload);
         } catch {
-          toast("تعذر فتح الكود", "error");
+          toast("Unable to open QR", "error");
         }
         return;
       }
@@ -500,9 +500,9 @@ function bindEvents() {
         try {
           const url = decodeURIComponent(copyLinkBtn.dataset.copyLink || "");
           await navigator.clipboard.writeText(url);
-          toast("تم نسخ الرابط المباشر", "ok");
+          toast("Direct link copied", "ok");
         } catch {
-          toast("تعذر نسخ الرابط", "error");
+          toast("Unable to copy link", "error");
         }
         return;
       }
@@ -510,15 +510,15 @@ function bindEvents() {
       if (!btn) return;
       try {
         const payload = JSON.parse(decodeURIComponent(btn.dataset.copy || ""));
-        const lines = [`مرحبًا ${payload.name}`];
+        const lines = [`Hello ${payload.name}`];
         if (payload.board_link) {
-          lines.push(`رابط لوحتك المباشر (بدون يوزر أو باسورد): ${payload.board_link}`);
+          lines.push(`Direct passwordless link: ${payload.board_link}`);
         }
-        lines.push(`اسم المستخدم: ${payload.username}`, `كلمة المرور: ${payload.password}`, `رابط الدخول: ${payload.link}`);
+        lines.push(`Username: ${payload.username}`, `Password: ${payload.password}`, `Login URL: ${payload.link}`);
         await navigator.clipboard.writeText(lines.join("\n"));
-        toast("تم نسخ الرابط وبيانات الحساب", "ok");
+        toast("Link & credentials copied", "ok");
       } catch {
-        toast("تعذر النسخ", "error");
+        toast("Unable to copy", "error");
       }
     });
   }
@@ -529,9 +529,9 @@ function bindEvents() {
     $("seniorQrCopyBtn").addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText($("seniorQrLinkInput").value);
-        toast("تم نسخ الرابط المباشر", "ok");
+        toast("Direct link copied", "ok");
       } catch {
-        toast("تعذر نسخ الرابط", "error");
+        toast("Unable to copy link", "error");
       }
     });
     $("seniorQrDownloadBtn").addEventListener("click", () => {
@@ -551,7 +551,7 @@ function bindEvents() {
     const file = $("importFile").files[0];
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
-      toast("حجم الملف أكبر من 8 MB", "error");
+      toast("File size exceeds 8 MB", "error");
       return;
     }
     const button = event.target.querySelector("button[type=submit]");
@@ -562,7 +562,7 @@ function bindEvents() {
           const s = document.createElement("script");
           s.src = "/assets/xlsx.mini.min.js";
           s.onload = resolve;
-          s.onerror = () => reject(new Error("تعذر تحميل مكتبة قراءة Excel"));
+          s.onerror = () => reject(new Error("Unable to load Excel parser library"));
           document.head.appendChild(s);
         });
       }
@@ -586,10 +586,10 @@ function bindEvents() {
         },
       });
       $("importPreview").textContent =
-        `تمت المعاينة: ${preview.summary.total_rows} صف، صالح ${preview.summary.valid_rows}، ` +
-        `تحذيرات ${preview.summary.warning_rows}، أخطاء ${preview.summary.error_rows}.`;
+        `Previewed: ${preview.summary.total_rows} rows, valid ${preview.summary.valid_rows}, ` +
+        `warnings ${preview.summary.warning_rows}, errors ${preview.summary.error_rows}.`;
       $("importActions").innerHTML =
-        `<button class="btn teal" type="button" id="commitImportBtn" data-batch="${preview.batch_id}">تأكيد الاستيراد (${preview.total_preview_records} سجل)</button>`;
+        `<button class="btn teal" type="button" id="commitImportBtn" data-batch="${preview.batch_id}">Confirm Import (${preview.total_preview_records} records)</button>`;
       $("commitImportBtn").addEventListener("click", () => commitImport(preview.batch_id));
       await loadBatches();
     } catch (err) {
@@ -625,11 +625,11 @@ async function loadLookups() {
   fillSelect($("replacementSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`);
   fillSelect($("replacementRoom"), data.rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`);
   fillSelect($("replacementProctor"), data.proctors, (p) => p.id, (p) => `${p.full_name}${p.mobile_normalized ? ` — ${p.mobile_normalized}` : ""}`);
-  fillSelect($("reportSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "كل الجلسات");
-  fillSelect($("reportBuilding"), data.buildings, (b) => b.id, (b) => b.name, "كل المباني");
-  fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "كل السينيورز");
-  fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "كل المباني والهيد");
-  fillSelect($("accountsSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "كل الجلسات");
+  fillSelect($("reportSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "All Sessions");
+  fillSelect($("reportBuilding"), data.buildings, (b) => b.id, (b) => b.name, "All Buildings");
+  fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "All Seniors");
+  fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "All Buildings & Heads");
+  fillSelect($("accountsSession"), data.sessions, (s) => s.id, (s) => `${s.exam_date} — ${s.session_name}`, "All Sessions");
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
     .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
@@ -697,13 +697,13 @@ function syncSeniorRoomOptions() {
 function populateReportRooms() {
   const buildingId = Number($("reportBuilding").value);
   const rooms = (state.lookups?.rooms || []).filter((r) => !buildingId || r.building_id === buildingId);
-  fillSelect($("reportRoom"), rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`, "كل القاعات");
+  fillSelect($("reportRoom"), rooms, (r) => r.id, (r) => `${r.building_name} — ${r.room_number}`, "All Rooms");
 }
 
 async function loadRoom() {
   const sessionId = Number($("sessionSelect").value);
   const roomId = Number($("roomSelect").value);
-  if (!sessionId || !roomId) return toast("اختر الجلسة والقاعة أولًا", "error");
+  if (!sessionId || !roomId) return toast("Select session and room first", "error");
   const data = await api(`/api/dashboard?session_id=${sessionId}&room_id=${roomId}`);
   state.dashboard = data;
   renderDashboard();
@@ -722,20 +722,20 @@ function renderDashboard() {
   $("roomPanel").hidden = false;
 
   const meta = d.meta || {};
-  $("roomTitle").textContent = `${meta.building_name || "—"} — قاعة ${meta.room_number || "—"}`;
+  $("roomTitle").textContent = `${meta.building_name || "—"} — Room ${meta.room_number || "—"}`;
   $("roomMeta").textContent =
     `${meta.examination_name || "—"} · ${meta.exam_date || "—"} · ${meta.session_name || "—"} · EST ${meta.est_type || "—"}`;
 
   const att = d.attendance_session;
   const badge = $("attendanceBadge");
   if (!att) {
-    badge.textContent = "لم يبدأ";
+    badge.textContent = "Not Started";
     badge.className = "badge";
   } else if (att.status === "OPEN") {
-    badge.textContent = "مفتوح";
+    badge.textContent = "Open";
     badge.className = "badge ok";
   } else {
-    badge.textContent = "مغلق";
+    badge.textContent = "Closed";
     badge.className = "badge bad";
   }
 
@@ -751,10 +751,10 @@ function renderDashboard() {
   $("statMissing").textContent = stats.missing ?? 0;
 
   $("seniorInfo").textContent = d.senior
-    ? `السينيور المسؤول: ${d.senior.full_name}${d.senior.mobile_normalized ? ` — ${d.senior.mobile_normalized}` : ""}`
-    : "لا يوجد سينيور مسؤول مسجل لهذه القاعة.";
+    ? `Assigned Senior: ${d.senior.full_name}${d.senior.mobile_normalized ? ` — ${d.senior.mobile_normalized}` : ""}`
+    : "No Senior assigned to this room.";
 
-  $("rosterNotice").textContent = d.roster?.length ? `${d.roster.length} مراقب` : "لا يوجد مراقبون";
+  $("rosterNotice").textContent = d.roster?.length ? `${d.roster.length} Proctors` : "No proctors";
   renderRoster(d.roster || []);
   renderQr(d.active_qr, isOpen);
 }
@@ -762,7 +762,7 @@ function renderDashboard() {
 function renderRoster(roster) {
   const tbody = $("rosterBody");
   if (!roster.length) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">لا يوجد مراقبون في هذه القاعة</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">No proctors in this room</div></td></tr>`;
     return;
   }
   const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
@@ -775,22 +775,22 @@ function renderRoster(roster) {
       const canReplace = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
       const canExcuse = !isExcused && isOpen && isAdmin;
       const stateCell = isExcused
-        ? `<span class="badge warn">اعتذر</span>${p.replaced_by_name ? `<div class="notice">بدله: ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
+        ? `<span class="badge warn">Excused</span>${p.replaced_by_name ? `<div class="notice">Replaced by: ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
         : statusBadge(p.attendance_status);
       return `
         <tr class="${isExcused ? "row-excused" : ""}">
-          <td data-label="الاسم"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
-          <td data-label="الدور">${escapeHtml(p.role_in_room || "—")}</td>
-          <td class="mono" dir="ltr" data-label="الموبايل">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
-          <td data-label="الحالة">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td data-label="وقت الطلب">${escapeHtml(fmtTime(p.request_timestamp))}</td>
-          <td data-label="إجراءات">
+          <td data-label="Name"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
+          <td data-label="Role">${escapeHtml(p.role_in_room || "—")}</td>
+          <td class="mono" dir="ltr" data-label="Mobile">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
+          <td data-label="Status">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
+          <td data-label="Request Time">${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td data-label="Actions">
             <div class="actions">
-              ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">اعتماد</button>
-                <button class="btn small danger" data-action="reject" data-id="${p.record_id}">رفض</button>` : ""}
-              ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">إدخال يدوي</button>` : ""}
-              ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">طلب بديل</button>` : ""}
-              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">اعتذر واستبدل</button>` : ""}
+              ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">Approve</button>
+                <button class="btn small danger" data-action="reject" data-id="${p.record_id}">Reject</button>` : ""}
+              ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">Manual Entry</button>` : ""}
+              ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">Request Replacement</button>` : ""}
+              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">Excuse & Replace</button>` : ""}
             </div>
           </td>
         </tr>`;
@@ -843,10 +843,10 @@ function roomCheckinLink(room) {
 function shareTargetsFor(room) {
   const targets = [];
   if (room.senior_name) {
-    targets.push({ role: "سينيور القاعة", name: room.senior_name, phone: waNumber(room.senior_mobile) });
+    targets.push({ role: "Room Senior", name: room.senior_name, phone: waNumber(room.senior_mobile) });
   }
   if (room.head_name && (!room.senior_name || room.head_name !== room.senior_name)) {
-    targets.push({ role: "هيد المبنى", name: room.head_name, phone: waNumber(room.head_mobile) });
+    targets.push({ role: "Head of Building", name: room.head_name, phone: waNumber(room.head_mobile) });
   }
   return targets;
 }
@@ -857,13 +857,13 @@ function shareTextFor(room) {
   const session = state.board?.session || {};
   const when = [session.session_name, session.exam_date].filter(Boolean).join(" — ");
   return [
-    `كود حضور قاعة ${room.room_number} — ${room.building_name}`,
+    `Room ${room.room_number} Attendance QR — ${room.building_name}`,
     when,
     "",
-    "افتح اللينك ده وهتلاقي الكود كبير تعرضه للمراقبين:",
+    "Open this link to display the full-screen QR code for proctors:",
     `${origin}/qr.html?token=${token}`,
     "",
-    "ولما تحتاج تبعت اللينك للمراقب نفسه:",
+    "Or share the direct check-in link with a proctor:",
     `${origin}/checkin.html?token=${token}`,
   ]
     .filter((line) => line !== undefined)
@@ -875,13 +875,13 @@ function openExcuse(assignmentId) {
   if (!row) return;
   state.excuse = { assignmentId, name: row.full_name, candidate: null, results: [] };
   const meta = state.dashboard?.meta || {};
-  $("excuseTitle").textContent = `استبدال ${row.full_name}`;
+  $("excuseTitle").textContent = `Replace ${row.full_name}`;
   $("excuseSub").textContent = `${meta.room_number || ""} — ${meta.building_name || ""}`;
   $("excuseSearch").value = "";
   $("excuseReason").value = "";
-  $("excuseResults").innerHTML = '<div class="empty">اكتب اسم أو رقم، والنتايج هتظهر هنا</div>';
+  $("excuseResults").innerHTML = '<div class="empty">Type a name or number to search</div>';
   $("excuseConfirmBtn").disabled = true;
-  $("excuseNote").textContent = "اللي اعتذر هيفضل في السجل، والبديل هيدخل مكانه في نفس القاعة.";
+  $("excuseNote").textContent = "The excused proctor remains in the log, and the replacement takes their place in this room.";
   $("excuseModal").hidden = false;
   $("excuseSearch").focus();
 }
@@ -896,7 +896,7 @@ async function searchExcuse() {
   if (!dash || !state.excuse) return;
   const query = $("excuseSearch").value.trim();
   if (query.length < 2) {
-    $("excuseResults").innerHTML = '<div class="empty">اكتب حرفين على الأقل</div>';
+    $("excuseResults").innerHTML = '<div class="empty">Type at least 2 characters</div>';
     return;
   }
   const result = await api(
@@ -909,12 +909,12 @@ async function searchExcuse() {
         .map(
           (c, index) => `<button class="share-target" type="button" data-candidate="${index}">
             <strong>${escapeHtml(c.full_name)}</strong>
-            <span dir="ltr">${escapeHtml(formatPhoneDisplay(c.mobile_normalized) || "بدون رقم")}</span>
-            <span>${c.current_room ? `دلوقتي في قاعة <span dir="ltr">${escapeHtml(c.current_room)}</span>` : "مش في قاعة في الجلسة دي"}</span>
+            <span dir="ltr">${escapeHtml(formatPhoneDisplay(c.mobile_normalized) || "No phone")}</span>
+            <span>${c.current_room ? `Currently in room <span dir="ltr">${escapeHtml(c.current_room)}</span>` : "Not assigned to a room in this session"}</span>
           </button>`,
         )
         .join("")
-    : '<div class="empty">مفيش حد بالاسم أو الرقم ده</div>';
+    : '<div class="empty">No matching proctor found</div>';
 }
 
 async function confirmExcuse() {
@@ -931,7 +931,7 @@ async function confirmExcuse() {
       },
     });
     closeExcuse();
-    toast("تم الاستبدال", "ok");
+    toast("Replacement completed", "ok");
     await loadRoom();
   } catch (err) {
     $("excuseConfirmBtn").disabled = false;
@@ -954,8 +954,8 @@ $("excuseResults").addEventListener("click", (event) => {
   button.classList.add("selected");
   $("excuseConfirmBtn").disabled = false;
   $("excuseNote").textContent = candidate.current_room
-    ? `هيتسحب ${candidate.full_name} من قاعة ${candidate.current_room} ويقف مكان ${state.excuse.name}.`
-    : `${candidate.full_name} هيقف مكان ${state.excuse.name}.`;
+    ? `${candidate.full_name} will be moved from ${candidate.current_room} to replace ${state.excuse.name}.`
+    : `${candidate.full_name} will replace ${state.excuse.name}.`;
 });
 $("excuseConfirmBtn").addEventListener("click", () => confirmExcuse());
 $("excuseCloseBtn").addEventListener("click", closeExcuse);
@@ -964,12 +964,12 @@ function openShare(roomId) {
   const room = (state.board?.rooms || []).find((item) => item.room_id === roomId);
   if (!room) return;
   if (!room.qr_token) {
-    toast("القاعة لسه ما بدأتش، ابدأ الحضور الأول وبعدها ابعت الكود", "error");
+    toast("Attendance has not started yet. Start attendance first.", "error");
     return;
   }
   state.shareRoom = room;
-  $("shareTitle").textContent = `إرسال كود قاعة ${room.room_number}`;
-  $("shareSub").textContent = `${room.building_name} — اختار مين تبعتله`;
+  $("shareTitle").textContent = `Send QR for Room ${room.room_number}`;
+  $("shareSub").textContent = `${room.building_name} — Choose recipient`;
   const targets = shareTargetsFor(room);
   $("shareTargets").innerHTML = targets.length
     ? targets
@@ -977,12 +977,12 @@ function openShare(roomId) {
           (target, index) => `<button class="share-target" type="button" data-target="${index}" ${target.phone ? "" : "disabled"}>
             <strong>${escapeHtml(target.name)}</strong>
             <span>${escapeHtml(target.role)}${target.phone ? ` — <span dir="ltr">${escapeHtml(formatPhoneDisplay(target.phone))}</span>` : ""}</span>
-            ${target.phone ? "" : '<span class="why">رقمه مش مسجل عندنا. اطلب من مكتب الإدارة يضيفه، وبعدها ابعتله الكود.</span>'}
+            ${target.phone ? "" : '<span class="why">Phone number not registered. Ask Operations to add it first.</span>'}
           </button>`,
         )
         .join("")
-    : '<div class="empty">القاعة دي ملهاش سينيور أو هيد مسجل. اطلب من مكتب الإدارة يضيفهم، وبعدها ابعت الكود.</div>';
-  $("shareNote").textContent = "هيفتح واتساب على رقمه والرسالة جاهزة، انت بس تدوس إرسال.";
+    : '<div class="empty">No Senior or Head registered for this room.</div>';
+  $("shareNote").textContent = "WhatsApp will open with the message pre-filled.";
   $("shareModal").hidden = false;
 }
 
@@ -1003,7 +1003,7 @@ function downloadRoomQr() {
   const href = img ? (img.tagName === "IMG" ? img.src : img.toDataURL("image/png")) : "";
   holder.remove();
   if (!href) {
-    toast("تعذر تجهيز صورة الكود", "error");
+    toast("Unable to prepare QR image", "error");
     return;
   }
   const a = document.createElement("a");
@@ -1015,7 +1015,7 @@ function downloadRoomQr() {
 async function loadBoard() {
   const sessionId = Number($("boardSession").value || 0);
   if (!sessionId) {
-    $("boardGrid").innerHTML = '<div class="empty">لا توجد جلسات متاحة</div>';
+    $("boardGrid").innerHTML = '<div class="empty">No sessions available</div>';
     return;
   }
   try {
@@ -1029,8 +1029,8 @@ async function loadBoard() {
     $("boardScope").textContent = "—";
     $("boardSummary").innerHTML = "";
     $("boardGrid").innerHTML = `<div class="board-error">
-      <p>${escapeHtml(err.message || "تعذر تحميل لوحة القاعات")}</p>
-      <button class="btn secondary" type="button" data-retry="1">إعادة المحاولة</button>
+      <p>${escapeHtml(err.message || "Unable to load rooms board")}</p>
+      <button class="btn secondary" type="button" data-retry="1">Retry</button>
     </div>`;
   }
 }
@@ -1047,7 +1047,7 @@ function fillBoardBuildings() {
     if (!seen.has(room.building_id)) seen.set(room.building_id, room.building_name);
   }
   const current = state.boardBuildingId;
-  select.innerHTML = '<option value="">كل المباني</option>' +
+  select.innerHTML = '<option value="">All Buildings</option>' +
     [...seen.entries()]
       .sort((a, b) => String(a[1]).localeCompare(String(b[1]), "ar"))
       .map(([id, name]) => `<option value="${id}">${escapeHtml(name)}</option>`)
@@ -1063,22 +1063,22 @@ function renderBoard() {
   const totals = d.totals || {};
   const scopeName = scope.label || "";
   $("boardScope").textContent = scopeName
-    ? `${scopeName} — دوري كامل: ${scope.room_count} قاعة${scope.building_count ? ` في ${scope.building_count} مبنى` : ""}`
+    ? `${scopeName} — Full scope: ${scope.room_count} rooms${scope.building_count ? ` across ${scope.building_count} buildings` : ""}`
     : "—";
   if (scopeName) $("userRole").textContent = scopeName;
   $("boardSummary").innerHTML = [
-    boardChip("القاعات", totals.rooms),
-    boardChip("مفتوحة", totals.open, "ok"),
-    boardChip("لم تبدأ", totals.not_started, "warn"),
-    boardChip("المكلفون", totals.assigned),
-    boardChip("حاضر", totals.approved, "ok"),
-    boardChip("معلّق", totals.pending, "warn"),
-    boardChip("مرفوض", totals.rejected, "bad"),
+    boardChip("Rooms", totals.rooms),
+    boardChip("Open", totals.open, "ok"),
+    boardChip("Not Started", totals.not_started, "warn"),
+    boardChip("Assigned", totals.assigned),
+    boardChip("Present", totals.approved, "ok"),
+    boardChip("Pending", totals.pending, "warn"),
+    boardChip("Rejected", totals.rejected, "bad"),
   ].join("");
 
   const allRooms = d.rooms || [];
   if (!allRooms.length) {
-    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات ضمن نطاقك في هذه الجلسة</div>';
+    $("boardGrid").innerHTML = '<div class="empty">No rooms in your scope for this session</div>';
     return;
   }
   const query = state.boardQuery.trim().toLowerCase();
@@ -1091,7 +1091,7 @@ function renderBoard() {
       .some((value) => String(value).toLowerCase().includes(query));
   });
   if (!rooms.length) {
-    $("boardGrid").innerHTML = '<div class="empty">لا توجد قاعات مطابقة للبحث</div>';
+    $("boardGrid").innerHTML = '<div class="empty">No matching rooms found</div>';
     return;
   }
 
@@ -1113,25 +1113,25 @@ function renderBoard() {
       const cards = g.rooms
         .map((room) => {
           const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
-          const label = room.attendance_status === "OPEN" ? "مفتوحة" : room.attendance_status === "CLOSED" ? "مغلقة" : "لم تبدأ";
+          const label = room.attendance_status === "OPEN" ? "Open" : room.attendance_status === "CLOSED" ? "Closed" : "Not Started";
           const isControl = room.room_category === "CONTROL_ROOM";
-          const action = room.qr_open ? "عرض QR" : room.can_manage ? "بدء الحضور" : "عرض القاعة";
-          return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="قاعة ${escapeHtml(room.room_number)}">
+          const action = room.qr_open ? "Show QR" : room.can_manage ? "Start Attendance" : "View Room";
+          return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="Room ${escapeHtml(room.room_number)}">
             <header>
               <div class="room-name">${escapeHtml(room.room_number)}</div>
               <span class="badge ${tone}">${label}</span>
             </header>
-            <div class="room-sub">${escapeHtml(room.floor_label || "قاعة")}${isControl ? " • غرفة كنترول" : ""}</div>
-            <div class="room-sub">${room.senior_name ? `السينيور: ${escapeHtml(room.senior_name)}` : "بدون سينيور معيّن"}</div>
+            <div class="room-sub">${escapeHtml(room.floor_label || "Room")}${isControl ? " • Control Room" : ""}</div>
+            <div class="room-sub">${room.senior_name ? `Senior: ${escapeHtml(room.senior_name)}` : "No Senior assigned"}</div>
             <div class="room-stats">
-              <span>${Number(room.assigned) || 0} مكلّف</span>
-              <span class="ok">${Number(room.approved) || 0} حاضر</span>
-              <span class="warn">${Number(room.pending) || 0} معلّق</span>
-              <span class="bad">${Number(room.rejected) || 0} مرفوض</span>
+              <span>${Number(room.assigned) || 0} Assigned</span>
+              <span class="ok">${Number(room.approved) || 0} Present</span>
+              <span class="warn">${Number(room.pending) || 0} Pending</span>
+              <span class="bad">${Number(room.rejected) || 0} Rejected</span>
             </div>
             <div class="room-actions">
               <button class="btn small secondary" type="button" data-room="${room.room_id}">${action}</button>
-              ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">إرسال QR</button>` : ""}
+              ${room.qr_open ? `<button class="btn small ghost" type="button" data-share="${room.room_id}">Send QR</button>` : ""}
             </div>
           </article>`;
         })
@@ -1141,9 +1141,9 @@ function renderBoard() {
           <div class="building-group-head">
             <div>
               <h3 class="building-group-title">${escapeHtml(g.building_name)}</h3>
-              <div class="notice">${g.rooms.length} قاعة — ${gTotals.open} مفتوحة — ${gTotals.approved}/${gTotals.assigned} حاضر</div>
+              <div class="notice">${g.rooms.length} Rooms — ${gTotals.open} Open — ${gTotals.approved}/${gTotals.assigned} Present</div>
             </div>
-            <span class="badge blue">${g.rooms.length} قاعة</span>
+            <span class="badge blue">${g.rooms.length} Rooms</span>
           </div>
           <div class="board-cards">${cards}</div>
         </section>`;
@@ -1174,7 +1174,7 @@ async function openBoardRoom(roomId) {
 function printBoardQr() {
   const rooms = (state.board?.rooms || []).filter((room) => room.qr_token);
   if (!rooms.length) {
-    toast("لا توجد رموز QR مفتوحة لطباعتها", "error");
+    toast("No open QR codes to print", "error");
     return;
   }
   const holder = document.createElement("div");
@@ -1197,10 +1197,10 @@ function printBoardQr() {
   holder.remove();
   const w = window.open("", "_blank", "width=900,height=1000");
   if (!w) {
-    toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+    toast("Please allow popups for printing", "error");
     return;
   }
-  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR القاعات</title>
+  w.document.write(`<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Room QR Codes</title>
     <style>body{font-family:system-ui,Arial,sans-serif;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
     .cell{border:2px solid #111;border-radius:12px;padding:12px;text-align:center;page-break-inside:avoid}
     h2{font-size:16px;margin:0 0 4px}p{margin:0 0 8px;color:#333;font-size:12px}img{width:200px;height:200px}</style></head>
@@ -1217,7 +1217,7 @@ async function startAttendance() {
     method: "POST",
     body: { session_id: d.meta.session_id, room_id: d.meta.room_id, rotation_seconds: 31536000 },
   });
-  toast("تم بدء الحضور", "ok");
+  toast("Attendance started", "ok");
   await loadRoom();
   if (res.qr) renderQr(res.qr, true);
 }
@@ -1226,24 +1226,24 @@ function printRoomQr() {
   const d = state.dashboard;
   const img = $("qrBox").querySelector("img") || $("qrBox").querySelector("canvas");
   if (!d || !img) {
-    toast("ابدأ الحضور أولًا لإظهار رمز QR", "error");
+    toast("Start attendance first to show QR", "error");
     return;
   }
   const src = img.tagName === "IMG" ? img.src : img.toDataURL("image/png");
   const w = window.open("", "_blank", "width=520,height=680");
-  if (!w) return toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+  if (!w) return toast("Please allow popups for printing", "error");
   const m = d.meta || {};
-  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>QR القاعة</title>
+  w.document.write(`<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Room QR</title>
     <style>body{font-family:system-ui,Arial,sans-serif;text-align:center;padding:32px}
     .box{border:2px solid #111;border-radius:16px;padding:24px;max-width:400px;margin:auto}
     h1{font-size:22px;margin:0 0 8px}p{margin:6px 0;color:#333;font-size:15px}
     img{margin:18px auto;display:block;width:260px;height:260px}</style></head><body>
     <div class="box">
-      <h1>${escapeHtml(m.building_name || "")} — قاعة ${escapeHtml(m.room_number || "")}</h1>
+      <h1>${escapeHtml(m.building_name || "")} — Room ${escapeHtml(m.room_number || "")}</h1>
       <p>${escapeHtml(m.session_name || "")} (${escapeHtml(m.exam_date || "")})</p>
-      <p>${d.senior ? `السينيور: ${escapeHtml(d.senior.full_name)}` : ""}</p>
+      <p>${d.senior ? `Senior: ${escapeHtml(d.senior.full_name)}` : ""}</p>
       <img src="${src}" alt="QR Code">
-      <p>امسح الرمز لتسجيل حضور المراقبين</p>
+      <p>Scan QR code to record proctor attendance</p>
     </div></body></html>`);
   w.document.close();
   w.focus();
@@ -1261,7 +1261,7 @@ async function refreshQr(silent = false) {
       body: { attendance_session_id: att.id },
     });
     renderQr(res.qr, true);
-    if (!silent) toast("تم تحديث QR", "ok");
+    if (!silent) toast("QR refreshed", "ok");
   } catch (err) {
     if (!silent) toast(err.message, "error");
   } finally {
@@ -1278,7 +1278,7 @@ function renderQr(qr, isOpen) {
 
   if (!qrToken) {
     box.innerHTML = `<div class="qr-empty">${
-      isOpen ? "اضغط “تحديث QR” لإصدار رمز جديد" : "لم يتم بدء الحضور بعد"
+      isOpen ? "Click Refresh QR to issue a new code" : "Attendance not started yet"
     }</div>`;
     linkInput.value = "";
     $("qrCountdown").textContent = "—";
@@ -1297,18 +1297,18 @@ function renderQr(qr, isOpen) {
       correctLevel: QRCode.CorrectLevel.M,
     });
   } else {
-    box.innerHTML = `<div class="qr-empty">تعذر تحميل مولّد QR</div>`;
+    box.innerHTML = `<div class="qr-empty">Unable to load QR generator</div>`;
   }
-  $("qrIssued").textContent = `صدر: ${fmtTime(qr.issued_at)}`;
+  $("qrIssued").textContent = `Issued: ${fmtTime(qr.issued_at)}`;
 
   const expires = new Date(qr.expires_at).getTime();
   if (expires - Date.now() > 86400 * 1000) {
-    $("qrCountdown").textContent = "مفتوحة (حتى إغلاق القاعة أو التحديث)";
+    $("qrCountdown").textContent = "Open (until closed or refreshed)";
     return;
   }
   const tick = () => {
     const remaining = Math.max(0, Math.ceil((expires - Date.now()) / 1000));
-    $("qrCountdown").textContent = `${remaining} ثانية`;
+    $("qrCountdown").textContent = `${remaining}s`;
     if (remaining <= 0) {
       stopQrTimer();
       if ($("autoRefresh").checked && state.dashboard?.attendance_session?.status === "OPEN") {
@@ -1324,21 +1324,21 @@ async function reviewAttendance(recordId, decision) {
   if (!recordId) return;
   let reason = "";
   if (decision === "REJECT") {
-    reason = prompt("سبب الرفض (اختياري):") || "";
+    reason = prompt("Rejection reason (optional):") || "";
   }
   await api("/api/attendance/review", {
     method: "POST",
     body: { record_id: recordId, decision, reason },
   });
-  toast(decision === "APPROVE" ? "تم اعتماد الحضور" : "تم رفض الطلب", "ok");
+  toast(decision === "APPROVE" ? "Attendance approved" : "Request rejected", "ok");
   await loadRoom();
 }
 
 async function manualAttendance(proctorId) {
   const d = state.dashboard;
   if (!d) return;
-  const reason = prompt("سبب الإدخال اليدوي (مطلوب، 3 أحرف على الأقل):");
-  if (!reason || reason.trim().length < 3) return toast("سبب الإدخال اليدوي مطلوب", "error");
+  const reason = prompt("Manual entry reason (required, min 3 chars):");
+  if (!reason || reason.trim().length < 3) return toast("Manual entry reason is required", "error");
   await api("/api/attendance/manual", {
     method: "POST",
     body: {
@@ -1348,14 +1348,14 @@ async function manualAttendance(proctorId) {
       reason: reason.trim(),
     },
   });
-  toast("تم تسجيل الحضور يدويًا", "ok");
+  toast("Manual attendance recorded", "ok");
   await loadRoom();
 }
 
 async function requestReplacementFor(proctorId) {
   const d = state.dashboard;
   if (!d) return;
-  const reason = prompt("سبب طلب البديل:", "لم يحضر حتى بدء الجلسة");
+  const reason = prompt("Replacement reason:", "Did not arrive by session start");
   if (!reason || reason.trim().length < 3) return;
   await api("/api/replacements", {
     method: "POST",
@@ -1366,20 +1366,20 @@ async function requestReplacementFor(proctorId) {
       reason: reason.trim(),
     },
   });
-  toast("تم إرسال طلب البديل", "ok");
+  toast("Replacement request submitted", "ok");
   await loadReplacements();
 }
 
 async function closeAttendance() {
   const att = state.dashboard?.attendance_session;
   if (!att || att.status !== "OPEN") return;
-  if (!confirm("سيتم إغلاق الحضور وتسجيل غير المسجلين كغائبين. هل أنت متأكد؟")) return;
-  const notes = prompt("ملاحظات الإغلاق (اختياري):") || "";
+  if (!confirm("Close attendance and mark remaining proctors as absent?")) return;
+  const notes = prompt("Closing notes (optional):") || "";
   await api("/api/attendance/close", {
     method: "POST",
     body: { attendance_session_id: att.id, closing_notes: notes },
   });
-  toast("تم إغلاق الحضور", "ok");
+  toast("Attendance closed", "ok");
   await loadRoom();
 }
 
@@ -1389,7 +1389,7 @@ async function loadReplacements() {
   const requests = data.requests || [];
   const container = $("replacementsList");
   if (!requests.length) {
-    container.innerHTML = `<div class="empty">لا توجد طلبات</div>`;
+    container.innerHTML = `<div class="empty">No requests</div>`;
     return;
   }
   const isAdmin = state.user?.role === "ADMIN";
@@ -1404,19 +1404,19 @@ async function loadReplacements() {
       return `
         <div class="list-item">
           <div>
-            <div class="title">${escapeHtml(r.missing_proctor_name)} → ${escapeHtml(r.replacement_proctor_name || "بانتظار البديل")}</div>
+            <div class="title">${escapeHtml(r.missing_proctor_name)} → ${escapeHtml(r.replacement_proctor_name || "Awaiting Replacement")}</div>
             <div class="sub">${escapeHtml(r.exam_date)} · ${escapeHtml(r.session_name || "")} · ${escapeHtml(r.building_name)} — ${escapeHtml(r.room_number)}</div>
-            <div class="sub">السبب: ${escapeHtml(r.reason)} · ${escapeHtml(fmtTime(r.created_at))}</div>
+            <div class="sub">Reason: ${escapeHtml(r.reason)} · ${escapeHtml(fmtTime(r.created_at))}</div>
           </div>
           <div class="actions">
             <span class="badge ${tone}">${escapeHtml(r.status)}</span>
             ${
               isAdmin && r.status === "PENDING"
                 ? `<select data-replacement-for="${r.id}" style="max-width:240px">
-                     <option value="">اختر البديل</option>${proctorOptions}
+                     <option value="">Select Replacement</option>${proctorOptions}
                    </select>
-                   <input data-notes-for="${r.id}" placeholder="ملاحظات" style="max-width:180px">
-                   <button class="btn small teal" type="button" data-approve="${r.id}">اعتماد</button>`
+                   <input data-notes-for="${r.id}" placeholder="Notes" style="max-width:180px">
+                   <button class="btn small teal" type="button" data-approve="${r.id}">Approve</button>`
                 : ""
             }
           </div>
@@ -1435,14 +1435,14 @@ async function loadReport() {
 
   const data = await api(`/api/reports?${params.toString()}`);
   state.reportRows = data.rows || [];
-  $("reportSummary").textContent = `${data.title} — ${data.row_count} سجل`;
+  $("reportSummary").textContent = `${data.title} — ${data.row_count} records`;
   renderReportTable(state.reportRows.slice(0, 100));
 }
 
 function renderReportTable(rows) {
   const container = $("reportTable");
   if (!rows.length) {
-    container.innerHTML = `<div class="empty">لا توجد بيانات</div>`;
+    container.innerHTML = `<div class="empty">No data available</div>`;
     return;
   }
   const columns = Object.keys(rows[0]);
@@ -1467,7 +1467,7 @@ async function downloadReport() {
 
   const res = await fetch(`/api/reports/download?${params.toString()}`, { credentials: "same-origin" });
   if (!res.ok) {
-    let message = `فشل تنزيل التقرير (${res.status})`;
+    let message = `Report download failed (${res.status})`;
     try {
       const data = await res.json();
       if (data.error) message = data.error;
@@ -1495,8 +1495,8 @@ async function commitImport(batchId) {
       method: "POST",
       body: { batch_id: Number(batchId) },
     });
-    toast(`تم استيراد ${res.imported_count} سجل`, "ok");
-    $("importPreview").textContent = "تم تأكيد الاستيراد.";
+    toast(`Imported ${res.imported_count} records`, "ok");
+    $("importPreview").textContent = "Import confirmed.";
     $("importActions").innerHTML = "";
     await loadBatches();
   } finally {
@@ -1510,7 +1510,7 @@ async function loadBatches() {
   const batches = data.batches || [];
   const container = $("batchesList");
   if (!batches.length) {
-    container.innerHTML = `<div class="empty">لا توجد عمليات</div>`;
+    container.innerHTML = `<div class="empty">No batches</div>`;
     return;
   }
   container.innerHTML = batches
@@ -1519,7 +1519,7 @@ async function loadBatches() {
       <div class="list-item">
         <div>
           <div class="title">${escapeHtml(b.filename)}</div>
-          <div class="sub">${escapeHtml(b.total_rows)} صف · ${escapeHtml(b.status)} · ${escapeHtml(fmtTime(b.created_at))}</div>
+          <div class="sub">${escapeHtml(b.total_rows)} rows · ${escapeHtml(b.status)} · ${escapeHtml(fmtTime(b.created_at))}</div>
         </div>
         <span class="badge ${b.status === "CONFIRMED" ? "ok" : "warn"}">${escapeHtml(b.status)}</span>
       </div>`,
@@ -1593,7 +1593,7 @@ function getFilteredAccountBuildings() {
     }
     const seniorEntry = bGroup.seniorsMap.get(a.senior_id);
     const sessionLabel = a.session_name || a.session_code || "";
-    const roomLabel = `${a.room_number}${a.room_category === "CONTROL_ROOM" ? " (كنترول)" : ""} — ${sessionLabel}`.trim();
+    const roomLabel = `${a.room_number}${a.room_category === "CONTROL_ROOM" ? " (Control)" : ""} — ${sessionLabel}`.trim();
     if (!seniorEntry.rooms.some((r) => r.room_id === a.room_id && r.session_id === a.session_id)) {
       seniorEntry.rooms.push({
         room_id: a.room_id, session_id: a.session_id, label: roomLabel,
@@ -1635,8 +1635,8 @@ function seniorBoardLink(boardToken, shortCode = null) {
 function openSeniorQrModal(payload) {
   const modal = $("seniorQrModal");
   if (!modal) return;
-  $("seniorQrTitle").textContent = `${payload.name || "المسؤول"} (${payload.is_head ? "Head" : "Senior"})`;
-  $("seniorQrSub").textContent = `${payload.building_name || ""} — يفتح بدون اسم مستخدم أو كلمة مرور ويعرض كل المسؤول عنهم`;
+  $("seniorQrTitle").textContent = `${payload.name || "Supervisor"} (${payload.is_head ? "Head" : "Senior"})`;
+  $("seniorQrSub").textContent = `${payload.building_name || ""} — Opens without username or password`;
   $("seniorQrLinkInput").value = payload.board_link || "";
   $("seniorQrOpenLink").href = payload.board_link || "#";
   const waBtn = $("seniorQrWaLink");
@@ -1658,7 +1658,7 @@ function openSeniorQrModal(payload) {
       correctLevel: QRCode.CorrectLevel.H,
     });
   } else {
-    box.innerHTML = '<div class="empty">تعذر توليد الكود</div>';
+    box.innerHTML = '<div class="empty">Unable to generate QR</div>';
   }
   modal.hidden = false;
 }
@@ -1666,26 +1666,26 @@ function openSeniorQrModal(payload) {
 function accountShareText(person, buildingName, defaultPass) {
   const boardUrl = seniorBoardLink(person.board_token, person.short_code);
   const lines = [
-    `مرحبًا ${person.full_name}`,
-    `لوحة المتابعة الخاصة بك في EST (${buildingName})`,
+    `Hello ${person.full_name}`,
+    `Your EST Supervision Board (${buildingName})`,
   ];
   if (boardUrl) {
     lines.push(
       "",
-      `افتح الرابط ده مباشرة (بدون يوزر أو باسورد) عشان تشوف كل الناس والمسؤولين عنهم:`,
+      `Open this direct passwordless link to view and mark attendance for your assigned staff:`,
       boardUrl,
     );
   }
   lines.push(
     "",
-    `أو بيانات الدخول الكاملة:`,
-    `اسم المستخدم: ${person.username}`,
-    `كلمة المرور: ${person.password || defaultPass}`,
-    `رابط النظام: ${location.origin}/`,
+    `Or full login credentials:`,
+    `Username: ${person.username}`,
+    `Password: ${person.password || defaultPass}`,
+    `System URL: ${location.origin}/`,
   );
   const rooms = (person.rooms || []).filter((r) => r.qr_token);
   if (rooms.length) {
-    lines.push("", "روابط QR للقاعات المسندة لك:");
+    lines.push("", "Assigned room QR links:");
     for (const r of rooms) lines.push(`- ${r.label}: ${roomQrLink(r)}`);
   }
   return lines.join("\n");
@@ -1696,14 +1696,14 @@ function renderAccounts() {
   if (!container) return;
   const groups = getFilteredAccountBuildings();
   if (!groups.length) {
-    container.innerHTML = `<div class="card"><div class="empty">لا توجد حسابات مطابقة للبحث</div></div>`;
+    container.innerHTML = `<div class="card"><div class="empty">No matching accounts found</div></div>`;
     return;
   }
   container.innerHTML = groups
     .map((g) => {
       const ctrlText = g.control_rooms.length
         ? g.control_rooms.map((c) => `${c.room_number} (${c.floor_label || "Control"})`).join(" • ")
-        : "لا توجد غرفة كنترول مسجلة";
+        : "No control room registered";
       const headPhone = g.head_mobile || "";
       const headPerson = g.seniors.find((s) => s.is_head) || { full_name: g.head_name, username: g.head_username, password: g.default_password, board_token: g.head_board_token, short_code: g.head_short_code, rooms: [] };
       const headBoardLink = seniorBoardLink(headPerson.board_token || g.head_board_token, headPerson.short_code || g.head_short_code);
@@ -1735,17 +1735,17 @@ function renderAccounts() {
               <td class="mono nowrap phone-cell" dir="ltr">${escapeHtml(phone || "—")}</td>
               <td>
                 <div class="btn-row actions-compact">
-                  ${qrPayload ? `<button class="btn small" type="button" data-senior-qr="${qrPayload}" title="عرض QR واللينك المباشر بدون تسجيل دخول">QR واللينك</button>` : ""}
-                  ${boardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(boardLink)}" title="نسخ الرابط المباشر">نسخ اللينك</button>` : ""}
-                  ${wa ? `<a class="btn small teal" href="${escapeHtml(wa)}" target="_blank" rel="noopener" title="إرسال الرابط المباشر على واتساب">واتساب</a>` : `<span class="notice">لا يوجد رقم</span>`}
-                  <button class="btn small secondary" type="button" data-copy="${copyPayload}" title="نسخ كل البيانات">نسخ</button>
+                  ${qrPayload ? `<button class="btn small" type="button" data-senior-qr="${qrPayload}" title="Show QR & passwordless link">QR &amp; Link</button>` : ""}
+                  ${boardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(boardLink)}" title="Copy direct link">Copy Link</button>` : ""}
+                  ${wa ? `<a class="btn small teal" href="${escapeHtml(wa)}" target="_blank" rel="noopener" title="Send direct link via WhatsApp">WhatsApp</a>` : `<span class="notice">No phone</span>`}
+                  <button class="btn small secondary" type="button" data-copy="${copyPayload}" title="Copy all">Copy</button>
                 </div>
               </td>
               <td class="rooms-cell">${s.rooms.map((r) => `<span class="chip ${r.category === "CONTROL_ROOM" ? "ctrl" : ""}">${escapeHtml(r.label)}</span>`).join(" ") || '<span class="notice">—</span>'}</td>
             </tr>`;
             })
             .join("")
-        : `<tr><td colspan="6"><div class="empty">لا يوجد سينيورز في هذا المبنى حسب الفلتر الحالي</div></td></tr>`;
+        : `<tr><td colspan="6"><div class="empty">No seniors in this building for current filter</div></td></tr>`;
 
       return `
         <div class="card account-card">
@@ -1753,23 +1753,23 @@ function renderAccounts() {
             <div class="account-head-main">
               <div class="account-building-name">${escapeHtml(g.building_name)}</div>
               <div class="account-meta">
-                <span class="meta-pill">الهيد: <strong>${escapeHtml(g.head_name)}</strong></span>
-                <span class="meta-pill">يوزر: <span class="mono nowrap" dir="ltr">${escapeHtml(g.head_username)}</span></span>
-                <span class="meta-pill">باسورد: <span class="mono nowrap" dir="ltr">${escapeHtml(g.default_password)}</span></span>
-                ${headPhone ? `<span class="meta-pill">موبايل: <span class="mono nowrap" dir="ltr">${escapeHtml(formatPhoneDisplay(headPhone))}</span></span>` : ""}
+                <span class="meta-pill">Head: <strong>${escapeHtml(g.head_name)}</strong></span>
+                <span class="meta-pill">User: <span class="mono nowrap" dir="ltr">${escapeHtml(g.head_username)}</span></span>
+                <span class="meta-pill">Pass: <span class="mono nowrap" dir="ltr">${escapeHtml(g.default_password)}</span></span>
+                ${headPhone ? `<span class="meta-pill">Mobile: <span class="mono nowrap" dir="ltr">${escapeHtml(formatPhoneDisplay(headPhone))}</span></span>` : ""}
               </div>
-              <div class="notice" style="margin-top:6px">غرفة الكنترول: <strong>${escapeHtml(ctrlText)}</strong></div>
+              <div class="notice" style="margin-top:6px">Control Room: <strong>${escapeHtml(ctrlText)}</strong></div>
             </div>
             <div class="account-head-actions">
-              ${headQrPayload ? `<button class="btn small" type="button" data-senior-qr="${headQrPayload}">QR واللينك للهيد</button>` : ""}
-              ${headBoardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(headBoardLink)}">نسخ اللينك</button>` : ""}
-              ${headWa ? `<a class="btn small teal" href="${escapeHtml(headWa)}" target="_blank" rel="noopener">واتساب للهيد</a>` : `<span class="notice">لا يوجد رقم للهيد</span>`}
-              <span class="badge ok">${g.seniors.length} سينيور</span>
+              ${headQrPayload ? `<button class="btn small" type="button" data-senior-qr="${headQrPayload}">Head QR &amp; Link</button>` : ""}
+              ${headBoardLink ? `<button class="btn small ghost" type="button" data-copy-link="${encodeURIComponent(headBoardLink)}">Copy Link</button>` : ""}
+              ${headWa ? `<a class="btn small teal" href="${escapeHtml(headWa)}" target="_blank" rel="noopener">WhatsApp Head</a>` : `<span class="notice">No Head phone</span>`}
+              <span class="badge ok">${g.seniors.length} Seniors</span>
             </div>
           </div>
           <div class="table-wrap">
             <table class="accounts-table">
-              <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>إرسال سريع</th><th>القاعات</th></tr></thead>
+              <thead><tr><th>Name</th><th>Username</th><th>Password</th><th>Mobile</th><th>Quick Share</th><th>Rooms</th></tr></thead>
               <tbody>${rowsHtml}</tbody>
             </table>
           </div>
@@ -1780,13 +1780,13 @@ function renderAccounts() {
 
 function printAccounts() {
   const groups = getFilteredAccountBuildings();
-  if (!groups.length) return toast("لا توجد بيانات للطباعة", "error");
+  if (!groups.length) return toast("No data to print", "error");
   const w = window.open("", "_blank", "width=900,height=750");
-  if (!w) return toast("اسمح بفتح النوافذ المنبثقة للطباعة", "error");
+  if (!w) return toast("Please allow popups for printing", "error");
   const sections = groups
     .map((g) => {
       const ctrlText = g.control_rooms.length
-        ? g.control_rooms.map((c) => c.room_number).join("، ")
+        ? g.control_rooms.map((c) => c.room_number).join(", ")
         : "—";
       const rows = g.seniors
         .map(
@@ -1801,22 +1801,22 @@ function printAccounts() {
         .join("");
       return `<div class="section">
         <h2>${escapeHtml(g.building_name)}</h2>
-        <p><strong>الهيد:</strong> ${escapeHtml(g.head_name)} | <strong>اليوزر:</strong> <code>${escapeHtml(g.head_username)}</code> | <strong>الباسورد:</strong> <code>${escapeHtml(g.default_password)}</code></p>
-        <p><strong>غرف الكنترول مع الهيد:</strong> ${escapeHtml(ctrlText)}</p>
+        <p><strong>Head:</strong> ${escapeHtml(g.head_name)} | <strong>Username:</strong> <code>${escapeHtml(g.head_username)}</code> | <strong>Password:</strong> <code>${escapeHtml(g.default_password)}</code></p>
+        <p><strong>Control Rooms:</strong> ${escapeHtml(ctrlText)}</p>
         <table>
-          <thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>كلمة المرور</th><th>الموبايل</th><th>القاعات والكنترول</th></tr></thead>
+          <thead><tr><th>Name</th><th>Username</th><th>Password</th><th>Mobile</th><th>Rooms &amp; Control</th></tr></thead>
           <tbody>${rows}</tbody>
         </table>
       </div>`;
     })
     .join("");
-  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حسابات الهيد والسينيورز</title>
+  w.document.write(`<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><title>Head &amp; Senior Accounts</title>
     <style>body{font-family:system-ui,Arial,sans-serif;padding:24px;color:#111}
     h1{margin:0 0 16px;font-size:20px}h2{margin:0 0 6px;font-size:17px;color:#0f766e}
     p{margin:4px 0 10px;font-size:13px}.section{border:1px solid #cbd5e1;border-radius:10px;padding:16px;margin-bottom:18px;page-break-inside:avoid}
-    table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:right}
+    table{width:100%;border-collapse:collapse;font-size:12px}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}
     th{background:#f1f5f9}</style></head><body>
-    <h1>كشف حسابات الهيد والسينيورز وغرف الكنترول — EST</h1>
+    <h1>Head &amp; Senior Accounts &amp; Control Rooms — EST</h1>
     ${sections}</body></html>`);
   w.document.close();
   w.focus();
@@ -1954,7 +1954,7 @@ function renderPrintWorkspace(printAllCenter = false) {
   const center = ps.centers.find((c) => c.building_id === ps.buildingId) || ps.centers[0];
   const wrapper = $("printSheetsWrapper");
   if (!center || !wrapper) {
-    if (wrapper) wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات متاحة</div></div>`;
+    if (wrapper) wrapper.innerHTML = `<div class="card"><div class="empty">No sheets available</div></div>`;
     return;
   }
   ps.buildingId = center.building_id;
@@ -2005,7 +2005,7 @@ function renderPrintWorkspace(printAllCenter = false) {
       : activeCatSheets.filter((s) => s.key === ps.sheetKey);
 
   if (!sheetsToRender.length) {
-    wrapper.innerHTML = `<div class="card"><div class="empty">لا توجد شيتات في هذا القسم</div></div>`;
+    wrapper.innerHTML = `<div class="card"><div class="empty">No sheets in this category</div></div>`;
     return;
   }
 
@@ -2091,8 +2091,8 @@ function buildPaperRegisterPages(sheets) {
                 <div class="td-time-wrap">
                   <span>__ : __</span>
                   <div class="row-actions-bar no-print">
-                    <button type="button" class="row-act-btn row-edit-btn" title="تعديل" data-ps-edit="${editPayload}">✏️</button>
-                    <button type="button" class="row-act-btn row-del-btn" title="حذف" data-ps-del="${row.assignment_id}" data-ps-name="${escapeHtml(row.name)}">×</button>
+                    <button type="button" class="row-act-btn row-edit-btn" title="Edit" data-ps-edit="${editPayload}">✏️</button>
+                    <button type="button" class="row-act-btn row-del-btn" title="Delete" data-ps-del="${row.assignment_id}" data-ps-name="${escapeHtml(row.name)}">×</button>
                   </div>
                 </div>
               </td>
@@ -2172,11 +2172,11 @@ function openPsRowModal(row) {
   const ps = ensurePsState();
   const center = ps.centers.find((c) => c.building_id === ps.buildingId);
   const sheet = center?.sheets.find((s) => s.key === ps.sheetKey) || center?.sheets[0];
-  if (!sheet) return toast("اختر شيتًا أولًا", "error");
+  if (!sheet) return toast("Select a sheet first", "error");
 
   if (row && row.assignment_id) {
     psEditContext = { mode: "EDIT", assignment_id: row.assignment_id };
-    $("psRowModalTitle").textContent = "تعديل بيانات الفرد";
+    $("psRowModalTitle").textContent = "Edit Row";
     $("psRowName").value = row.name || "";
     $("psRowType").value = row.ptype || "Proctor";
     $("psRowRoom").value = row.room || "";
@@ -2190,7 +2190,7 @@ function openPsRowModal(row) {
       sheet_name: sheet.sheet_name,
       senior_id: sheet.senior_id || null,
     };
-    $("psRowModalTitle").textContent = `إضافة فرد إلى ${sheet.sheet_name}`;
+    $("psRowModalTitle").textContent = `Add Row to ${sheet.sheet_name}`;
     $("psRowName").value = "";
     $("psRowType").value = "Proctor";
     $("psRowRoom").value = sheet.rows[0]?.room || sheet.sheet_name;
@@ -2217,7 +2217,7 @@ async function savePsRowForm(e) {
     const method = psEditContext.mode === "EDIT" ? "PATCH" : "POST";
     await api("/api/print-sheets", { method, body: payload });
     $("psRowModal").hidden = true;
-    toast(psEditContext.mode === "EDIT" ? "تم تعديل البيانات وحفظها" : "تمت إضافة الفرد للشيت", "ok");
+    toast(psEditContext.mode === "EDIT" ? "Row updated and saved" : "Row added to sheet", "ok");
     state.accounts = null;
     await Promise.all([loadPrintSheets(), loadLookups(), loadBoard()]);
   } catch (err) {
@@ -2229,10 +2229,10 @@ async function savePsRowForm(e) {
 
 async function deletePsRow(assignmentId, name) {
   if (!assignmentId) return;
-  if (!confirm(`هل تريد حذف "${name}" من هذا الشيت؟`)) return;
+  if (!confirm(`Remove "${name}" from this sheet?`)) return;
   try {
     await api("/api/print-sheets", { method: "DELETE", body: { assignment_id: assignmentId } });
-    toast("تم الحذف من الشيت وقاعدة البيانات", "ok");
+    toast("Removed from sheet and database", "ok");
     state.accounts = null;
     await Promise.all([loadPrintSheets(), loadLookups(), loadBoard()]);
   } catch (err) {

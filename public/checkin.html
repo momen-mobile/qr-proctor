@@ -1,49 +1,49 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <title>تسجيل حضور المراقب</title>
+  <title>Proctor Check-in — EST</title>
   <link rel="stylesheet" href="/assets/styles.css">
 </head>
 <body class="checkin-body">
   <main class="checkin-shell">
     <div class="checkin-card" id="mainCard">
       <div class="brand-mark">EST</div>
-      <h1>تسجيل حضور المراقب</h1>
-      <p class="sub">صوّر الكود اللي على شاشة القاعة، وبعدين اختار اسمك ودوس تأكيد.</p>
-      <div id="loading" class="alert info">جاري التحقق من رمز QR...</div>
+      <h1>Proctor Attendance Check-in</h1>
+      <p class="sub">Scan the room QR code, select your name, and tap Confirm Check-in.</p>
+      <div id="loading" class="alert info">Verifying QR code...</div>
       <div id="errorBox" class="alert" hidden></div>
 
       <div id="contextBox" hidden>
         <div class="kv" style="margin-bottom:16px">
-          <div class="k">الاختبار</div><div id="ctxExam">—</div>
-          <div class="k">الجلسة</div><div id="ctxSession">—</div>
-          <div class="k">التاريخ</div><div id="ctxDate">—</div>
-          <div class="k">المبنى</div><div id="ctxBuilding">—</div>
-          <div class="k">القاعة</div><div id="ctxRoom">—</div>
-          <div class="k">السينيور</div><div id="ctxSenior">—</div>
+          <div class="k">Exam</div><div id="ctxExam">—</div>
+          <div class="k">Session</div><div id="ctxSession">—</div>
+          <div class="k">Date</div><div id="ctxDate">—</div>
+          <div class="k">Building</div><div id="ctxBuilding">—</div>
+          <div class="k">Room</div><div id="ctxRoom">—</div>
+          <div class="k">Senior</div><div id="ctxSenior">—</div>
         </div>
 
         <form id="checkinForm">
           <div class="field">
-            <input id="proctorSearch" type="search" class="search-input" placeholder="ابحث باسمك لتسريع الاختيار...">
+            <input id="proctorSearch" type="search" class="search-input" placeholder="Search your name...">
           </div>
           <div id="proctorList" class="proctor-list"></div>
           <div class="checkin-submit">
-            <button id="submitBtn" class="btn block teal" type="submit" disabled>تأكيد الحضور</button>
-            <div class="checkin-hint" id="checkinHint">اختر اسمك من القائمة أولًا</div>
+            <button id="submitBtn" class="btn block teal" type="submit" disabled>Confirm Check-in</button>
+            <div class="checkin-hint" id="checkinHint">Select your name from the list first</div>
           </div>
         </form>
-        <div class="notice" style="margin-top:12px">الرمز صالح لمدة قصيرة. لو ظهرت رسالة انتهاء الصلاحية، امسح الرمز المحدث من الشاشة.</div>
+        <div class="notice" style="margin-top:12px">This QR code expires quickly. If it expires, scan the refreshed QR code from the screen.</div>
       </div>
 
       <div id="successBox" class="success-box" hidden>
         <div class="icon">✅</div>
-        <h2>تم إرسال طلب الحضور</h2>
-        <p class="sub" id="successText">بانتظار اعتماد السينيور.</p>
-        <button id="againBtn" class="btn ghost" type="button">تسجيل مراقب آخر</button>
+        <h2>Check-in Request Sent</h2>
+        <p class="sub" id="successText">Waiting for Senior approval.</p>
+        <button id="againBtn" class="btn ghost" type="button">Check in another proctor</button>
       </div>
     </div>
   </main>

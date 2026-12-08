@@ -1,13 +1,13 @@
 const ERROR_MESSAGES = {
-  MISSING_QR_TOKEN: "رابط تسجيل الحضور لا يحتوي على رمز QR.",
-  INVALID_QR_SIGNATURE: "رمز QR غير صالح.",
-  EXPIRED_QR_TOKEN: "انتهت صلاحية رمز QR. امسح الرمز المحدث من شاشة القاعة.",
-  UNKNOWN_QR_TOKEN: "رمز QR غير معروف.",
-  REVOKED_QR_TOKEN: "تم إلغاء رمز QR. امسح الرمز المحدث من شاشة القاعة.",
-  ATTENDANCE_SESSION_CLOSED: "تم إغلاق الحضور لهذه القاعة.",
-  TOKEN_CONTEXT_MISMATCH: "رمز QR لا يخص هذه القاعة.",
-  QR_TOKEN_REPLAY_DETECTED: "تم استخدام هذا الرمز بالفعل لتسجيل حضورك.",
-  QR_VALIDATION_FAILED: "تعذر التحقق من رمز QR.",
+  MISSING_QR_TOKEN: "Check-in link does not contain a QR token.",
+  INVALID_QR_SIGNATURE: "Invalid QR code.",
+  EXPIRED_QR_TOKEN: "QR code expired. Please scan the refreshed QR code from the screen.",
+  UNKNOWN_QR_TOKEN: "Unknown QR code.",
+  REVOKED_QR_TOKEN: "QR code has been revoked. Please scan the refreshed QR code from the screen.",
+  ATTENDANCE_SESSION_CLOSED: "Attendance is closed for this room.",
+  TOKEN_CONTEXT_MISMATCH: "This QR code does not belong to this room.",
+  QR_TOKEN_REPLAY_DETECTED: "This QR code has already been used to record your check-in.",
+  QR_VALIDATION_FAILED: "Unable to verify QR code.",
 };
 
 const token = new URLSearchParams(location.search).get("token") || "";
@@ -45,12 +45,12 @@ async function loadContext() {
     });
     const data = await res.json();
     if (!res.ok || !data.valid) {
-      return showError(ERROR_MESSAGES[data.error_code] || "تعذر التحقق من رمز QR.");
+      return showError(ERROR_MESSAGES[data.error_code] || "Unable to verify QR code.");
     }
     context = data;
     renderContext(data);
   } catch {
-    showError("تعذر الاتصال بالسيرفر. حاول مرة أخرى.");
+    showError("Unable to reach server. Please try again.");
   }
 }
 
@@ -66,7 +66,7 @@ function renderContext(data) {
   const list = $("proctorList");
   const pros = data.assigned_proctors || [];
   if (!pros.length) {
-    list.innerHTML = `<div class="empty">لا يوجد مراقبون مسجلون في هذه القاعة.</div>`;
+    list.innerHTML = `<div class="empty">No proctors assigned to this room.</div>`;
   } else {
     list.innerHTML = pros
       .map((p) => {
@@ -74,11 +74,11 @@ function renderContext(data) {
         const done = !["NOT_REQUESTED", "ABSENT"].includes(status);
         const label =
           status === "PENDING_APPROVAL"
-            ? "بانتظار الموافقة"
+            ? "Pending Approval"
             : status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED"
-              ? "تم الاعتماد"
+              ? "Approved"
               : status === "REJECTED"
-                ? "مرفوض"
+                ? "Rejected"
                 : "";
         return `
           <label class="proctor-option ${done ? "done" : ""}">
@@ -87,7 +87,7 @@ function renderContext(data) {
               <strong>${escapeHtml(p.full_name)}</strong>
               <span class="notice"> ${escapeHtml(p.role_in_room || "")}</span>
             </span>
-            ${label ? `<span class="badge ${label === "تم الاعتماد" ? "ok" : label === "مرفوض" ? "bad" : "warn"}">${label}</span>` : ""}
+            ${label ? `<span class="badge ${label === "Approved" ? "ok" : label === "Rejected" ? "bad" : "warn"}">${label}</span>` : ""}
           </label>`;
       })
       .join("");
@@ -105,11 +105,11 @@ function syncSubmitState() {
   const anyLeft = Boolean(document.querySelector('input[name="proctor"]:not(:disabled)'));
   if (!anyLeft) {
     btn.disabled = true;
-    if (hint) hint.textContent = "كل المراقبين في هذه القاعة سجلوا بالفعل. لو اسمك غير موجود اطلب من السينيور إضافتك.";
+    if (hint) hint.textContent = "All proctors in this room have already checked in. Ask your Senior if your name is missing.";
     return;
   }
   btn.disabled = !selected;
-  if (hint) hint.textContent = selected ? "" : "اختر اسمك من القائمة أولًا";
+  if (hint) hint.textContent = selected ? "" : "Select your name from the list first";
   document.querySelectorAll("#proctorList .proctor-option").forEach((el) => {
     const input = el.querySelector("input");
     el.classList.toggle("selected", Boolean(input && input.checked));
@@ -123,7 +123,7 @@ async function submitCheckin(event) {
 
   const btn = $("submitBtn");
   btn.disabled = true;
-  btn.textContent = "جاري الإرسال...";
+  btn.textContent = "Submitting...";
 
   const idempotencyKey =
     typeof crypto !== "undefined" && crypto.randomUUID
@@ -143,20 +143,20 @@ async function submitCheckin(event) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(ERROR_MESSAGES[data.code] || data.error || "تعذر تسجيل الحضور.");
+      throw new Error(ERROR_MESSAGES[data.code] || data.error || "Unable to submit check-in.");
     }
 
     const proctor = (context.assigned_proctors || []).find((p) => p.proctor_id === Number(selected.value));
     $("contextBox").hidden = true;
     $("successBox").hidden = false;
     $("successText").textContent = data.already_pending
-      ? `طلب حضور ${proctor?.full_name || ""} مسجل بالفعل وبانتظار اعتماد السينيور.`
-      : `تم إرسال طلب حضور ${proctor?.full_name || ""} وبانتظار اعتماد السينيور.`;
+      ? `Check-in request for ${proctor?.full_name || ""} is already recorded and awaiting Senior approval.`
+      : `Check-in request sent for ${proctor?.full_name || ""} — awaiting Senior approval.`;
   } catch (err) {
     $("errorBox").textContent = err.message;
     $("errorBox").hidden = false;
   } finally {
-    btn.textContent = "تأكيد الحضور";
+    btn.textContent = "Confirm Check-in";
     syncSubmitState();
   }
 }

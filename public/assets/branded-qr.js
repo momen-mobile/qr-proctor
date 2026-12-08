@@ -7,7 +7,7 @@
     if (!container) return;
     container.innerHTML = "";
     if (!text || typeof QRCode === "undefined") {
-      container.innerHTML = '<div class="empty">تعذر توليد الكود</div>';
+      container.innerHTML = '<div class="empty">Unable to generate QR</div>';
       return;
     }
 

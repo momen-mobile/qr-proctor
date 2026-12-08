@@ -42,18 +42,18 @@
 
   function statusInfo(status) {
     if (status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED") {
-      return { label: "حاضر ✓", cls: "ok", group: "APPROVED" };
+      return { label: "Present ✓", cls: "ok", group: "APPROVED" };
     }
     if (status === "PENDING_APPROVAL") {
-      return { label: "بانتظار الموافقة", cls: "warn", group: "PENDING_APPROVAL" };
+      return { label: "Pending Approval", cls: "warn", group: "PENDING_APPROVAL" };
     }
     if (status === "ABSENT") {
-      return { label: "غائب", cls: "bad", group: "NOT_CHECKED_IN" };
+      return { label: "Absent", cls: "bad", group: "NOT_CHECKED_IN" };
     }
     if (status === "REJECTED") {
-      return { label: "مرفوض", cls: "bad", group: "NOT_CHECKED_IN" };
+      return { label: "Rejected", cls: "bad", group: "NOT_CHECKED_IN" };
     }
-    return { label: "لم يسجل بعد", cls: "muted", group: "NOT_CHECKED_IN" };
+    return { label: "Not Checked In", cls: "muted", group: "NOT_CHECKED_IN" };
   }
 
   async function markAttendance(roomId, proctorIds, action) {
@@ -73,31 +73,31 @@
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) {
-        alert(data.error || "تعذر حفظ الحضور");
+        alert(data.error || "Unable to save attendance");
         return;
       }
       await loadBoard(state.sessionId);
     } catch {
-      alert("تعذر الاتصال بالخادم");
+      alert("Unable to connect to server");
     }
   }
 
   function categoryLabel(cat) {
-    if (cat === "CONTROL_ROOM") return { label: "غرفة كنترول", cls: "warn" };
+    if (cat === "CONTROL_ROOM") return { label: "Control Room", cls: "warn" };
     if (cat === "ASSN_ROOM") return { label: "ASSN", cls: "info" };
-    return { label: "قاعة امتحان", cls: "" };
+    return { label: "Exam Room", cls: "" };
   }
 
   function showError(msg) {
     $("seniorError").textContent = msg;
     $("seniorError").hidden = false;
     $("seniorContent").hidden = true;
-    $("seniorBuildings").textContent = "تعذر التحميل";
+    $("seniorBuildings").textContent = "Unable to load";
   }
 
   async function loadBoard(sessionId = null) {
     if (!shortCode && !token) {
-      showError("الرابط لا يحتوي على رمز دخول. اطلب رابطًا جديدًا من الإدارة.");
+      showError("This link does not contain an access code. Please request a new link from Operations.");
       return;
     }
     try {
@@ -110,8 +110,8 @@
       if (!res.ok || !data.valid) {
         const msg =
           data.error_code === "EXPIRED_BOARD_TOKEN"
-            ? "انتهت صلاحية هذا الرابط. اطلب رابطًا جديدًا من الإدارة."
-            : "الرابط غير صالح أو تم إلغاؤه. اطلب رابطًا جديدًا من الإدارة.";
+            ? "This link has expired. Please request a new link from Operations."
+            : "This link is invalid or revoked. Please request a new link from Operations.";
         showError(msg);
         return;
       }
@@ -126,31 +126,23 @@
       renderHeaderAndSessions();
       renderRooms();
     } catch {
-      showError("حدث خطأ في الاتصال بالخادم. حاول مرة أخرى.");
+      showError("Server connection error. Please try again.");
     }
   }
 
   function renderHeaderAndSessions() {
     const d = state.data;
     const p = d.person || {};
-    $("seniorTitle").textContent = p.full_name || "لوحة المسؤول";
-    $("personHeading").textContent = `أهلاً ${p.full_name || ""}`;
-    $("seniorRoleBadge").textContent = p.role_label || (p.is_head ? "هيد مبنى" : "سينيور");
+    $("seniorTitle").textContent = p.full_name || "Supervisor Board";
+    $("personHeading").textContent = `Welcome, ${p.full_name || ""}`;
+    $("seniorRoleBadge").textContent = p.role_label || (p.is_head ? "Head of Building" : "Senior");
     const bNames = (d.buildings || []).map((b) => b.name).join(" • ");
-    $("seniorBuildings").textContent = bNames || "لا توجد مبانٍ مسندة في هذه الجلسة";
+    $("seniorBuildings").textContent = bNames || "No buildings assigned in this session";
 
     const sel = $("seniorSessionSelect");
     sel.innerHTML = (d.sessions || [])
       .map((s) => `<option value="${s.id}" ${s.id === d.selected_session_id ? "selected" : ""}>${esc(s.session_name)} (${esc(s.exam_date)})</option>`)
       .join("");
-
-    const sum = d.summary || {};
-    $("seniorSummary").innerHTML = `
-      <div class="stat"><div class="value">${sum.total_rooms || 0}</div><div class="label">إجمالي القاعات</div></div>
-      <div class="stat"><div class="value">${sum.total_people || 0}</div><div class="label">إجمالي المسؤول عنهم</div></div>
-      <div class="stat ok"><div class="value">${sum.approved || 0}</div><div class="label">تم الاعتماد</div></div>
-      <div class="stat warn"><div class="value">${(sum.pending || 0) + (sum.not_checked_in || 0)}</div><div class="label">بانتظار / لم يسجل</div></div>
-    `;
   }
 
   function renderRooms() {
@@ -164,7 +156,7 @@
     const showAllBtn = $("showAllSheetsBtn");
     if (banner) {
       if (sf) {
-        $("sheetFilterText").textContent = `عرض الدور الممسوح فقط: ${state.sheetFilter}`;
+        $("sheetFilterText").textContent = `Showing scanned floor only: ${state.sheetFilter}`;
         banner.hidden = false;
         if (showAllBtn) showAllBtn.hidden = !Boolean(d.person?.is_head);
       } else {
@@ -178,7 +170,6 @@
       baseRooms = exact.length ? exact : baseRooms.filter((rm) => String(rm.floor_label || "").trim().toLowerCase().includes(sf));
     }
 
-    // Update summary KPIs for the currently scoped floor/rooms
     let sPeople = 0, sApproved = 0, sPending = 0, sMissing = 0;
     for (const rm of baseRooms) {
       for (const p of rm.people || []) {
@@ -190,10 +181,10 @@
       }
     }
     $("seniorSummary").innerHTML = `
-      <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">إجمالي القاعات</div></div>
-      <div class="stat"><div class="value">${sPeople}</div><div class="label">إجمالي المسؤول عنهم</div></div>
-      <div class="stat ok"><div class="value">${sApproved}</div><div class="label">تم الاعتماد</div></div>
-      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">بانتظار / لم يسجل</div></div>
+      <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">Total Rooms</div></div>
+      <div class="stat"><div class="value">${sPeople}</div><div class="label">Total Assigned</div></div>
+      <div class="stat ok"><div class="value">${sApproved}</div><div class="label">Present</div></div>
+      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">Pending / Not Checked In</div></div>
     `;
 
     const filteredRooms = baseRooms
@@ -224,7 +215,7 @@
 
     const container = $("seniorRoomsList");
     if (!filteredRooms.length) {
-      container.innerHTML = `<div class="card"><div class="empty">لا توجد قاعات أو أشخاص مطابقين للبحث الحالي</div></div>`;
+      container.innerHTML = `<div class="card"><div class="empty">No matching rooms or staff found</div></div>`;
       return;
     }
 
@@ -232,11 +223,11 @@
       .map((rm) => {
         const cat = categoryLabel(rm.room_category);
         const qrBtn = rm.qr_token
-          ? `<a class="btn small ghost" href="/qr.html?token=${encodeURIComponent(rm.qr_token)}" target="_blank" rel="noopener">QR القاعة</a>`
+          ? `<a class="btn small ghost" href="/qr.html?token=${encodeURIComponent(rm.qr_token)}" target="_blank" rel="noopener">Room QR</a>`
           : "";
         const allProctorIds = rm.people.map((p) => p.proctor_id).filter(Boolean);
         const markAllBtn = allProctorIds.length
-          ? `<button class="btn small teal" type="button" data-mark-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">تحضير الكل ✓</button>`
+          ? `<button class="btn small teal" type="button" data-mark-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Present ✓</button>`
           : "";
         const peopleRows = rm.people.length
           ? rm.people
@@ -255,21 +246,21 @@
                         ${person.affiliation_type ? `<span class="chip">${esc(person.affiliation_type)}</span>` : ""}
                       </div>
                       <div class="senior-person-meta">
-                        ${phone ? `<span class="mono" dir="ltr">${esc(phone)}</span>` : `<span class="notice">لا يوجد رقم</span>`}
+                        ${phone ? `<span class="mono" dir="ltr">${esc(phone)}</span>` : `<span class="notice">No phone</span>`}
                       </div>
                     </div>
                     <div class="senior-person-actions">
                       <span class="badge ${st.cls}">${st.label}</span>
-                      <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${isPresent ? "إلغاء" : "حضور ✓"}</button>
-                      <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${isAbsent ? "تراجع" : "غائب"}</button>
-                      ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">اتصال</a>` : ""}
-                      ${wa ? `<a class="btn small secondary" href="${esc(wa)}" target="_blank" rel="noopener">واتساب</a>` : ""}
+                      <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${isPresent ? "Undo" : "Present ✓"}</button>
+                      <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${isAbsent ? "Undo" : "Absent"}</button>
+                      ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Call</a>` : ""}
+                      ${wa ? `<a class="btn small secondary" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
                     </div>
                   </div>
                 `;
               })
               .join("")
-          : `<div class="empty">لا يوجد مراقبون مسجلون في هذه القاعة</div>`;
+          : `<div class="empty">No proctors assigned to this room</div>`;
 
         return `
           <div class="card senior-room-card">
@@ -278,11 +269,11 @@
                 <div class="senior-room-title">
                   <h3>${esc(rm.room_number)}</h3>
                   <span class="badge ${cat.cls}">${cat.label}</span>
-                  <span class="badge">${rm.people.length} أفراد</span>
+                  <span class="badge">${rm.people.length} Staff</span>
                 </div>
                 <div class="notice">
                   ${esc(rm.building_name)} • ${esc(rm.floor_label || "—")}
-                  ${rm.senior_name ? ` • السينيور: <strong>${esc(rm.senior_name)}</strong>` : ""}
+                  ${rm.senior_name ? ` • Senior: <strong>${esc(rm.senior_name)}</strong>` : ""}
                 </div>
               </div>
               <div class="btn-row">${markAllBtn}${qrBtn}</div>

@@ -139,7 +139,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 22px; box-shadow: 0 6px 22px rgba(15, 23, 42, .04); margin-bottom: 18px;
 }
-.account-card { border-right: 4px solid var(--teal); }
+.account-card { border-left: 4px solid var(--teal); }
 .chip {
   display: inline-block; padding: 3px 8px; border-radius: 7px; font-size: 11px;
   background: #f1f5f9; border: 1px solid #e2e8f0; color: #334155; margin: 2px;
@@ -190,7 +190,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .nowrap, .mono, td[dir="ltr"], th[dir="ltr"] { white-space: nowrap; word-break: keep-all; overflow-wrap: normal; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
-th, td { padding: 10px 12px; text-align: right; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
 th { background: #f1f5f9; font-size: 12px; color: #475569; position: sticky; top: 0; }
 tr:last-child td { border-bottom: 0; }
 tbody tr:hover { background: #f8fafc; }
@@ -307,7 +307,7 @@ tbody tr:hover { background: #f8fafc; }
 .modal-card h2 { margin: 0 0 4px; font-size: 20px; }
 .share-targets { display: grid; gap: 10px; margin-top: 14px; }
 .share-target {
-  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: right;
+  display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left;
   border: 1px solid var(--line); background: #f8fafc; border-radius: 12px; padding: 14px;
   font: inherit; cursor: pointer; width: 100%;
 }
@@ -431,7 +431,7 @@ table { font-size: 14px; }
 .pill-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
 
 .senior-rooms-list { display: grid; gap: 16px; }
-.senior-room-card { border-right: 4px solid var(--blue); padding: 18px 20px; }
+.senior-room-card { border-left: 4px solid var(--blue); padding: 18px 20px; }
 .senior-room-head {
   display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
   flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px;

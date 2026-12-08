@@ -765,7 +765,9 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
   border: 1px solid rgba(255, 255, 255, .25); font-weight: 700;
 }
 .topbar .lang-toggle-btn:hover { background: rgba(255, 255, 255, .24); }
-[dir="rtl"] th, [dir="rtl"] td { text-align: right; }
+[dir="rtl"] th:not(.register-table th),
+[dir="rtl"] td:not(.register-table td) { text-align: right; }
+.ps-dashboard, .print-page, .register-table { direction: ltr !important; }
 [dir="rtl"] .account-card { border-left: 1px solid var(--line); border-right: 4px solid var(--teal); }
 [dir="rtl"] .senior-room-card { border-left: 1px solid var(--line); border-right: 4px solid var(--blue); }
 

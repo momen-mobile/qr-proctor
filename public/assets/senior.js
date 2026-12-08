@@ -100,6 +100,10 @@
       showError("This link does not contain an access code. Please request a new link from Operations.");
       return;
     }
+    const roomsEl = $("seniorRoomsList");
+    if (roomsEl && !state.data) {
+      roomsEl.innerHTML = `<div class="card"><div class="loader-box"><div class="spinner"></div><span>Loading assigned rooms &amp; staff...</span></div></div>`;
+    }
     try {
       const qs = new URLSearchParams();
       if (shortCode) qs.set("c", shortCode);

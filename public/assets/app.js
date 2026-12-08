@@ -192,6 +192,10 @@ async function init() {
   }
 }
 
+function loaderHtml(text = "Loading...") {
+  return `<div class="loader-box"><div class="spinner"></div><span>${escapeHtml(text)}</span></div>`;
+}
+
 async function enterApp() {
   showApp();
   $("userName").textContent = state.user.full_name || state.user.username;
@@ -200,12 +204,14 @@ async function enterApp() {
   document.querySelectorAll("[data-admin]").forEach((el) => {
     el.hidden = !isAdmin;
   });
-  await Promise.all([loadLookups(), loadBoard()]);
+  $("boardGrid").innerHTML = loaderHtml("Loading rooms board...");
+  await loadLookups();
+  await loadBoard();
   if (!window._boardAutoPoll) {
     window._boardAutoPoll = setInterval(() => {
       const boardActive = document.getElementById("panel-board")?.classList.contains("active");
       if (boardActive && !document.hidden && state.user) {
-        loadBoard().catch(() => {});
+        loadBoard({ silent: true }).catch(() => {});
       }
     }, 20000);
   }
@@ -1030,11 +1036,14 @@ function downloadRoomQr() {
   a.click();
 }
 
-async function loadBoard() {
+async function loadBoard(options = {}) {
   const sessionId = Number($("boardSession").value || 0);
   if (!sessionId) {
     $("boardGrid").innerHTML = '<div class="empty">No sessions available</div>';
     return;
+  }
+  if (!options.silent) {
+    $("boardGrid").innerHTML = loaderHtml("Loading rooms board...");
   }
   try {
     const data = await api(`/api/my-board?session_id=${sessionId}`);
@@ -1547,6 +1556,7 @@ async function loadBatches() {
 
 async function loadAccounts() {
   if (!$("accountsContent")) return;
+  $("accountsContent").innerHTML = `<div class="card">${loaderHtml("Loading Heads & Seniors...")}</div>`;
   const data = await api("/api/accounts");
   state.accounts = data;
   renderAccounts();
@@ -1856,6 +1866,7 @@ function sheetCategory(sheet) {
 
 async function loadPrintSheets() {
   if (!$("printSheetsWrapper")) return;
+  $("printSheetsWrapper").innerHTML = loaderHtml("Loading paper register sheets from database...");
   const ps = ensurePsState();
   const data = await api("/api/print-sheets");
   state.printSheets = data;

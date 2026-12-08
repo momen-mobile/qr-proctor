@@ -784,6 +784,26 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
 .row-del-btn { color: #b91c1c; }
 .row-del-btn:hover { background: #fee2e2; border-color: #ef4444; }
 
+.register-table tbody tr.search-match-row td:not(.col-room) {
+  background-color: #fef08a !important;
+}
+.register-table tbody tr.jump-pulse td:not(.col-room) {
+  animation: estRowPulse 1.6s ease-out;
+}
+@keyframes estRowPulse {
+  0% { background-color: #facc15 !important; }
+  100% { background-color: #fef08a !important; }
+}
+.print-page [contenteditable="true"] {
+  outline: none; border-radius: 3px; transition: background .15s ease, box-shadow .15s ease;
+}
+.print-page [contenteditable="true"]:hover {
+  background: rgba(56, 189, 248, .12);
+}
+.print-page [contenteditable="true"]:focus {
+  background: #eff6ff !important; box-shadow: inset 0 0 0 1.5px #3b82f6;
+}
+
 .bottom-footer {
   display: flex; justify-content: space-between; align-items: center;
   margin-top: auto; padding-top: 2mm; font-size: 10.5pt; color: #334155;
@@ -799,6 +819,9 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   .topbar, .tabs, .no-print, .toast, .modal, .ps-sidebar, .ps-topbar, .ps-tabs-bar, .row-actions-bar, .row-insert-btn { display: none !important; }
+  .register-table tbody tr.search-match-row td:not(.col-room),
+  .register-table tbody tr.jump-pulse td:not(.col-room) { background-color: transparent !important; }
+  .print-page [contenteditable="true"] { background: transparent !important; box-shadow: none !important; }
   .main, .panel, .ps-dashboard, .ps-workspace, .ps-wrapper, .pages-wrapper {
     display: block !important; width: 100% !important; max-width: none !important;
     margin: 0 !important; padding: 0 !important; overflow: visible !important;

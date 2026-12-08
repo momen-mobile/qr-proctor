@@ -564,7 +564,11 @@ function bindEvents() {
     if ($("psRenameRoundBtn")) {
       $("psRenameRoundBtn").addEventListener("click", () => renameCurrentRound().catch((err) => toast(err.message, "error")));
     }
-    $("psSearch").addEventListener("input", () => renderPrintSidebar());
+    $("psSearch").addEventListener("input", () => {
+      ensurePsState().highlightAssignmentId = null;
+      renderPrintSidebar();
+      renderPrintWorkspace();
+    });
     $("psFilterPills").addEventListener("click", (e) => {
       const pill = e.target.closest("[data-ps-filter]");
       if (!pill) return;
@@ -580,6 +584,7 @@ function bindEvents() {
         ps.buildingId = Number(personItem.dataset.psBuilding);
         ps.cat = personItem.dataset.psCat || "EST1";
         ps.sheetKey = personItem.dataset.psJump || "ALL";
+        ps.highlightAssignmentId = Number(personItem.dataset.psAssignment || 0) || null;
         renderPrintSidebar();
         renderPrintWorkspace();
         return;
@@ -617,6 +622,23 @@ function bindEvents() {
     if ($("printSheetsAddBtn")) {
       $("printSheetsAddBtn").addEventListener("click", () => openPsRowModal(null));
     }
+    $("printSheetsWrapper").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.target.matches("[data-ps-inline]") || e.target.matches("[data-ps-meta]"))) {
+        e.preventDefault();
+        e.target.blur();
+      }
+    });
+    $("printSheetsWrapper").addEventListener("focusout", (e) => {
+      const cell = e.target.closest("[data-ps-inline]");
+      if (cell) {
+        saveInlineRowCell(cell);
+        return;
+      }
+      const metaEl = e.target.closest("[data-ps-meta]");
+      if (metaEl) {
+        saveInlineMetaField(metaEl);
+      }
+    });
     $("printSheetsWrapper").addEventListener("click", (e) => {
       const insBtn = e.target.closest("[data-ps-insert]");
       if (insBtn) {
@@ -1000,15 +1022,9 @@ function renderRoster(roster) {
 function formatPhoneDisplay(raw) {
   const digits = String(raw || "").replace(/\D/g, "");
   if (!digits) return "";
-  const international = digits.length === 12 && digits.startsWith("20")
-    ? digits
-    : digits.length === 11 && digits.startsWith("0")
-      ? `20${digits.slice(1)}`
-      : digits;
-  if (international.length === 12 && international.startsWith("20")) {
-    return `+20 ${international.slice(2, 5)} ${international.slice(5, 8)} ${international.slice(8)}`;
-  }
-  return String(raw);
+  if (digits.length === 12 && digits.startsWith("20")) return `0${digits.slice(2)}`;
+  if (digits.length === 10 && digits.startsWith("1")) return `0${digits}`;
+  return digits.length === 11 && digits.startsWith("0") ? digits : String(raw).trim();
 }
 
 function waNumber(raw) {
@@ -2206,6 +2222,7 @@ function renderPrintSidebar() {
             (qDigits.length >= 3 && mobDigits.includes(qDigits));
           if (hit) {
             matches.push({
+              assignment_id: r.assignment_id,
               building_id: c.building_id,
               building_name: c.building_name,
               cat: s.cat,
@@ -2227,7 +2244,7 @@ function renderPrintSidebar() {
       html += matches
         .map(
           (m) => `
-          <button type="button" class="ps-person-match" data-ps-jump="${escapeHtml(m.sheet_key)}" data-ps-building="${m.building_id}" data-ps-cat="${m.cat}">
+          <button type="button" class="ps-person-match" data-ps-jump="${escapeHtml(m.sheet_key)}" data-ps-building="${m.building_id}" data-ps-cat="${m.cat}" data-ps-assignment="${m.assignment_id}">
             <div class="ps-pm-name">${escapeHtml(m.name)}</div>
             <div class="ps-pm-meta">${escapeHtml(m.building_name)} • ${escapeHtml(m.sheet_name)} • ${escapeHtml(m.room)}</div>
           </button>
@@ -2328,6 +2345,12 @@ function renderPrintWorkspace(printAllCenter = false) {
       window.renderBrandedQr(el, t.url, 86);
     }
   }
+  if (ps.highlightAssignmentId) {
+    const targetRow = wrapper.querySelector(`tr[data-assignment-id="${ps.highlightAssignmentId}"]`);
+    if (targetRow) {
+      targetRow.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
 }
 
 function computeRoomSpans(rowsSlice) {
@@ -2353,6 +2376,9 @@ function computeRoomSpans(rowsSlice) {
 function buildPaperRegisterPages(sheets) {
   const ROWS_PER_PAGE = 15;
   const qrTargets = [];
+  const ps = ensurePsState();
+  const q = ($("psSearch")?.value || "").trim().toLowerCase();
+  const qDigits = q.replace(/\D/g, "").replace(/^0+/, "");
   let htmlOut = "";
 
   for (const sheet of sheets) {
@@ -2377,10 +2403,16 @@ function buildPaperRegisterPages(sheets) {
           const absIdx = start + idx + 1;
           const rowCls = idx % 2 === 0 ? "odd-row" : "even-row";
           const mob = formatPhoneDisplay(row.mobile || "");
-          const span = spans[idx];
-          const roomTd = span > 0 ? `<td class="col-room" rowspan="${span}">${escapeHtml(row.room || "")}</td>` : "";
-          const editPayload = encodeURIComponent(JSON.stringify({
-            mode: "EDIT",
+          const mobDigits = String(row.mobile || "").replace(/\D/g, "").replace(/^0+/, "");
+          const isJump = ps.highlightAssignmentId && Number(ps.highlightAssignmentId) === Number(row.assignment_id);
+          const isSearchHit = Boolean(q) && (
+            row.name.toLowerCase().includes(q) ||
+            (row.ptype || "").toLowerCase().includes(q) ||
+            (row.room || "").toLowerCase().includes(q) ||
+            (qDigits.length >= 3 && mobDigits.includes(qDigits))
+          );
+          const highlightCls = isJump ? " search-match-row jump-pulse" : isSearchHit ? " search-match-row" : "";
+          const rowState = encodeURIComponent(JSON.stringify({
             assignment_id: row.assignment_id,
             name: row.name,
             ptype: row.ptype,
@@ -2388,6 +2420,11 @@ function buildPaperRegisterPages(sheets) {
             ipep: row.ipep || "",
             room: row.room || "",
           }));
+          const span = spans[idx];
+          const roomTd = span > 0
+            ? `<td class="col-room" rowspan="${span}" contenteditable="true" data-ps-inline="room" data-ps-row="${rowState}" data-orig="${escapeHtml(row.room || "")}">${escapeHtml(row.room || "")}</td>`
+            : "";
+          const editPayload = rowState;
           const insertAfterPayload = encodeURIComponent(JSON.stringify({
             mode: "ADD",
             building_id: sheet.building_id,
@@ -2411,7 +2448,7 @@ function buildPaperRegisterPages(sheets) {
               }))
             : "";
           return `
-            <tr class="${rowCls}">
+            <tr class="${rowCls}${highlightCls}" data-assignment-id="${row.assignment_id}">
               <td class="col-no td-insert-anchor">
                 <div class="td-no-wrap">
                   <span>${absIdx}</span>
@@ -2419,10 +2456,10 @@ function buildPaperRegisterPages(sheets) {
                   <button type="button" class="row-insert-btn row-insert-bottom no-print" title="Insert row below Row ${absIdx}" data-ps-insert="${insertAfterPayload}">+</button>
                 </div>
               </td>
-              <td class="col-name">${escapeHtml(row.name)}</td>
-              <td class="col-type">${escapeHtml(row.ptype)}</td>
-              <td class="col-mobile" dir="ltr">${escapeHtml(mob)}</td>
-              <td class="col-ipep">${escapeHtml(row.ipep || "")}</td>
+              <td class="col-name" contenteditable="true" data-ps-inline="name" data-ps-row="${rowState}" data-orig="${escapeHtml(row.name)}">${escapeHtml(row.name)}</td>
+              <td class="col-type" contenteditable="true" data-ps-inline="ptype" data-ps-row="${rowState}" data-orig="${escapeHtml(row.ptype)}">${escapeHtml(row.ptype)}</td>
+              <td class="col-mobile" dir="ltr" contenteditable="true" data-ps-inline="mobile" data-ps-row="${rowState}" data-orig="${escapeHtml(mob)}">${escapeHtml(mob)}</td>
+              <td class="col-ipep" contenteditable="true" data-ps-inline="ipep" data-ps-row="${rowState}" data-orig="${escapeHtml(row.ipep || "")}">${escapeHtml(row.ipep || "")}</td>
               ${roomTd}
               <td class="col-sig"><div class="sig-line"></div></td>
               <td class="col-time">__ : __</td>
@@ -2443,6 +2480,13 @@ function buildPaperRegisterPages(sheets) {
 
       const pageSub = totalPages > 1 ? `<div class="meta-line">(Page ${pageNum} of ${totalPages})</div>` : "";
       const assnBadge = sheet.is_assn ? `<span class="assn-badge">ASSN</span>` : "";
+      const metaBase = {
+        building_id: sheet.building_id,
+        session_id: sheet.session_id,
+        sheet_name: sheet.sheet_name,
+      };
+      const metaCtx = (field, orig) =>
+        `contenteditable="true" data-ps-meta="${field}" data-ps-meta-ctx="${encodeURIComponent(JSON.stringify(metaBase))}" data-orig="${escapeHtml(orig)}"`;
 
       htmlOut += `
         <div class="print-page">
@@ -2453,13 +2497,13 @@ function buildPaperRegisterPages(sheets) {
               </div>
               <div class="title-box">
                 <div class="main-title">PROCTOR ATTENDANCE &amp; ASSIGNMENT REGISTER ${assnBadge}</div>
-                <div class="center-subtitle">Center: <strong>${escapeHtml(sheet.center_subtitle || sheet.building_name)}</strong></div>
+                <div class="center-subtitle">Center: <strong ${metaCtx("center_subtitle", sheet.center_subtitle || sheet.building_name)}>${escapeHtml(sheet.center_subtitle || sheet.building_name)}</strong></div>
               </div>
               <div class="meta-qr-wrap">
                 <div class="meta-box">
-                  <div class="meta-line">Date: <strong>${escapeHtml(sheet.exam_date)}</strong></div>
-                  <div class="meta-line">EST Type: <strong>${escapeHtml(sheet.est_type)}</strong></div>
-                  <div class="meta-line">Sheet: <strong>${escapeHtml(sheet.sheet_name)}</strong></div>
+                  <div class="meta-line">Date: <strong ${metaCtx("exam_date", sheet.exam_date)}>${escapeHtml(sheet.exam_date)}</strong></div>
+                  <div class="meta-line">EST Type: <strong ${metaCtx("est_type", sheet.est_type)}>${escapeHtml(sheet.est_type)}</strong></div>
+                  <div class="meta-line">Sheet: <strong ${metaCtx("sheet_name", sheet.sheet_name)}>${escapeHtml(sheet.sheet_name)}</strong></div>
                   ${pageSub}
                 </div>
                 ${boardUrl ? `<div class="print-qr-block"><div id="${qrId}" class="print-qr-slot"></div><div class="print-qr-label">Scan Floor</div></div>` : ""}
@@ -2485,7 +2529,7 @@ function buildPaperRegisterPages(sheets) {
             </table>
           </div>
           <div class="bottom-footer">
-            <div class="head-building">Head of Building: <strong>${escapeHtml(sheet.head_name || "—")}</strong></div>
+            <div class="head-building">Head of Building: <strong ${metaCtx("head_name", sheet.head_name || "—")}>${escapeHtml(sheet.head_name || "—")}</strong></div>
             <div class="page-counter">Page: <strong>${pageNum}</strong> of <strong>${totalPages}</strong></div>
           </div>
         </div>
@@ -2579,6 +2623,55 @@ async function savePsRowForm(e) {
     toast(err.message, "error");
   } finally {
     btn.disabled = false;
+  }
+}
+
+async function saveInlineRowCell(cell) {
+  const field = cell.dataset.psInline;
+  const orig = cell.dataset.orig ?? "";
+  const val = cell.textContent.trim();
+  if (!field || val === orig) return;
+  if ((field === "name" || field === "room") && !val) {
+    cell.textContent = orig;
+    return toast("Field cannot be empty", "error");
+  }
+  try {
+    const row = JSON.parse(decodeURIComponent(cell.dataset.psRow || "{}"));
+    row[field] = val;
+    await api("/api/print-sheets", { method: "PATCH", body: row });
+    cell.dataset.orig = val;
+    toast("Saved to database", "ok");
+    if (field === "room" || (field === "name" && String(row.ptype || "").toLowerCase() === "head") || field === "ptype") {
+      state.accounts = null;
+      await Promise.all([loadPrintSheets(ensurePsState().roundId), loadLookups()]);
+    }
+  } catch (err) {
+    cell.textContent = orig;
+    toast(err.message, "error");
+  }
+}
+
+async function saveInlineMetaField(el) {
+  const field = el.dataset.psMeta;
+  const orig = el.dataset.orig ?? "";
+  const val = el.textContent.trim();
+  if (!field || !val || val === orig) {
+    if (!val) el.textContent = orig;
+    return;
+  }
+  try {
+    const ctx = JSON.parse(decodeURIComponent(el.dataset.psMetaCtx || "{}"));
+    await api("/api/print-sheets", {
+      method: "PATCH",
+      body: { ...ctx, meta_field: field, value: val },
+    });
+    el.dataset.orig = val;
+    toast("Updated in database", "ok");
+    state.accounts = null;
+    await Promise.all([loadPrintSheets(ensurePsState().roundId), loadLookups()]);
+  } catch (err) {
+    el.textContent = orig;
+    toast(err.message, "error");
   }
 }
 

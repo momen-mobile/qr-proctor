@@ -1,6 +1,6 @@
 import { getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, readJson, requireInt, requireText, requireUser } from "../../lib/http.mjs";
-import { normalizeEgyptianMobile, normalizeName } from "../../lib/excel_importer.mjs";
+import { normalizeEgyptianMobile, normalizeName, parseExamDate } from "../../lib/excel_importer.mjs";
 import { ensureBoardShortLinks, issueSeniorBoardToken } from "../../lib/security.mjs";
 
 /**
@@ -194,15 +194,90 @@ async function ensureRoomForSheet(sql, buildingId, roomNumber, sheetName, ptype,
   return rows[0].id;
 }
 
+async function cascadeHeadNameUpdate(sql, buildingId, newHeadName, newMobile = null) {
+  const norm = normalizeName(newHeadName);
+  await sql`
+    UPDATE buildings
+    SET head_of_building_name = ${newHeadName},
+        head_of_building_mobile = COALESCE(${newMobile}, head_of_building_mobile)
+    WHERE id = ${buildingId}
+  `;
+  const bRows = await sql`SELECT head_senior_proctor_id FROM buildings WHERE id = ${buildingId} LIMIT 1`;
+  const headSeniorId = bRows[0]?.head_senior_proctor_id || null;
+  if (headSeniorId) {
+    await sql`
+      UPDATE senior_proctors
+      SET full_name = ${newHeadName},
+          normalized_name = ${norm},
+          mobile_normalized = COALESCE(${newMobile}, mobile_normalized)
+      WHERE id = ${headSeniorId}
+    `;
+    await sql`
+      UPDATE users
+      SET full_name = ${newHeadName}
+      WHERE id = (SELECT user_id FROM senior_proctors WHERE id = ${headSeniorId})
+    `;
+  }
+  await sql`
+    UPDATE proctors
+    SET full_name = ${newHeadName},
+        normalized_name = ${norm}
+    WHERE id IN (
+      SELECT DISTINCT proctor_id FROM proctor_assignments
+      WHERE building_id = ${buildingId} AND status = 'ACTIVE' AND lower(role_in_room) = 'head'
+    )
+  `;
+}
+
 /**
  * PATCH /api/print-sheets
- * Edit a row in the paper register and persist to PostgreSQL.
+ * Edit a row OR sheet metadata / Head of Building and persist to PostgreSQL.
  */
 export async function onRequestPatch({ request, env }) {
   try {
     const sql = getSql(env);
     await requireUser(request, sql, { roles: ["ADMIN"], requireCsrf: true });
     const body = await readJson(request);
+
+    // Case A: Sheet metadata or Head of Building inline edit
+    if (body.meta_field) {
+      const field = String(body.meta_field).trim();
+      const val = requireText(body.value, "value", { min: 1, max: 200 });
+      const buildingId = requireInt(body.building_id, "building_id");
+      const sessionId = requireInt(body.session_id, "session_id");
+      const sheetName = String(body.sheet_name || "").trim();
+
+      if (field === "head_name") {
+        await cascadeHeadNameUpdate(sql, buildingId, val);
+      } else if (field === "center_subtitle") {
+        await sql`
+          UPDATE proctor_assignments
+          SET center_subtitle = ${val}
+          WHERE building_id = ${buildingId} AND session_id = ${sessionId} AND source_sheet = ${sheetName} AND status = 'ACTIVE'
+        `;
+      } else if (field === "sheet_name") {
+        await sql`
+          UPDATE rooms
+          SET floor_label = ${val}
+          WHERE building_id = ${buildingId} AND floor_label = ${sheetName}
+        `;
+        await sql`
+          UPDATE proctor_assignments
+          SET source_sheet = ${val}
+          WHERE building_id = ${buildingId} AND session_id = ${sessionId} AND source_sheet = ${sheetName} AND status = 'ACTIVE'
+        `;
+      } else if (field === "exam_date") {
+        const iso = parseExamDate(val);
+        await sql`UPDATE examination_sessions SET exam_date = ${iso} WHERE id = ${sessionId}`;
+      } else if (field === "est_type") {
+        await sql`UPDATE examination_sessions SET est_type = ${val.slice(0, 20)} WHERE id = ${sessionId}`;
+      } else {
+        return jsonResponse({ error: "Unsupported meta_field" }, 400);
+      }
+      return jsonResponse({ ok: true, meta_field: field });
+    }
+
+    // Case B: Row edit
     const assignmentId = requireInt(body.assignment_id, "assignment_id");
     const fullName = requireText(body.name, "name", { min: 2, max: 160 });
     const ptype = String(body.ptype || "Proctor").trim().slice(0, 80) || "Proctor";
@@ -261,6 +336,11 @@ export async function onRequestPatch({ request, env }) {
           WHERE session_id = ${cur.session_id} AND room_id = ${newRoomId} AND senior_proctor_id = ${cur.senior_proctor_id} AND is_active = TRUE
         )
       `;
+    }
+
+    // Smart Head Cascade: editing a Head row updates Head of Building across the entire building
+    if (ptype.toLowerCase() === "head") {
+      await cascadeHeadNameUpdate(sql, cur.building_id, fullName, mob.primary);
     }
 
     return jsonResponse({ ok: true, assignment_id: assignmentId });

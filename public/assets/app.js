@@ -453,7 +453,20 @@ function bindEvents() {
   $("accountsSearch").addEventListener("input", () => renderAccounts());
 
   if ($("printSheetsReloadBtn")) {
-    $("printSheetsReloadBtn").addEventListener("click", () => loadPrintSheets().catch((err) => toast(err.message, "error")));
+    $("printSheetsReloadBtn").addEventListener("click", () => loadPrintSheets(ensurePsState().roundId).catch((err) => toast(err.message, "error")));
+    if ($("psRoundSelect")) {
+      $("psRoundSelect").addEventListener("change", (e) => {
+        const rid = Number(e.target.value || 0) || null;
+        ensurePsState().sheetKey = "ALL";
+        loadPrintSheets(rid).catch((err) => toast(err.message, "error"));
+      });
+    }
+    if ($("psAddRoundBtn")) {
+      $("psAddRoundBtn").addEventListener("click", () => createNewRound().catch((err) => toast(err.message, "error")));
+    }
+    if ($("psRenameRoundBtn")) {
+      $("psRenameRoundBtn").addEventListener("click", () => renameCurrentRound().catch((err) => toast(err.message, "error")));
+    }
     $("psSearch").addEventListener("input", () => renderPrintSidebar());
     $("psFilterPills").addEventListener("click", (e) => {
       const pill = e.target.closest("[data-ps-filter]");
@@ -514,6 +527,13 @@ function bindEvents() {
         const assignmentId = Number(delBtn.dataset.psDel);
         const name = delBtn.dataset.psName || "";
         deletePsRow(assignmentId, name);
+        return;
+      }
+      const goImportBtn = e.target.closest("[data-open-import-round]");
+      if (goImportBtn) {
+        const code = goImportBtn.dataset.openImportRound;
+        if (code && $("importExamCode")) $("importExamCode").value = code;
+        activateTab("import");
       }
     });
   }
@@ -679,6 +699,13 @@ async function loadLookups() {
   fillSelect($("reportSenior"), data.seniors, (s) => s.id, (s) => s.full_name, "All Seniors");
   fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "All Buildings & Heads");
   fillSelect($("accountsSession"), data.sessions, (s) => s.id, formatSessionLabel, "All Sessions");
+  if ($("importExamCode") && data.examinations?.length) {
+    const prevCode = $("importExamCode").value;
+    fillSelect($("importExamCode"), data.examinations, (ex) => ex.code, (ex) => `${ex.name} (${ex.code})`);
+    if (prevCode && data.examinations.some((ex) => ex.code === prevCode)) {
+      $("importExamCode").value = prevCode;
+    }
+  }
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
     .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
@@ -1886,7 +1913,7 @@ function printAccounts() {
 
 function ensurePsState() {
   if (!state.ps) {
-    state.ps = { centers: [], buildingId: null, cat: "EST1", sheetKey: null, filter: "ALL" };
+    state.ps = { rounds: [], roundId: null, centers: [], buildingId: null, cat: "EST1", sheetKey: null, filter: "ALL" };
   }
   return state.ps;
 }
@@ -1897,12 +1924,47 @@ function sheetCategory(sheet) {
   return "EST1";
 }
 
-async function loadPrintSheets() {
+async function createNewRound() {
+  const name = prompt("Enter new round name (e.g. Round 1 — February 2027):", "");
+  if (!name || !name.trim()) return;
+  const startDate = prompt("Start date (YYYY-MM-DD):", "2027-02-12") || "2027-02-12";
+  const res = await api("/api/rounds", { method: "POST", body: { name: name.trim(), start_date: startDate.trim() } });
+  toast(`Created round: ${res.round.name}`, "ok");
+  await loadLookups();
+  await loadPrintSheets(res.round.id);
+}
+
+async function renameCurrentRound() {
+  const ps = ensurePsState();
+  const cur = (ps.rounds || []).find((r) => r.id === ps.roundId);
+  if (!cur) return;
+  const name = prompt("Rename current round:", cur.name);
+  if (!name || !name.trim()) return;
+  await api("/api/rounds", { method: "PATCH", body: { id: cur.id, name: name.trim() } });
+  toast("Round renamed", "ok");
+  await loadLookups();
+  await loadPrintSheets(cur.id);
+}
+
+async function loadPrintSheets(examinationId = null) {
   if (!$("printSheetsWrapper")) return;
   $("printSheetsWrapper").innerHTML = loaderHtml("Loading paper register sheets from database...");
   const ps = ensurePsState();
-  const data = await api("/api/print-sheets");
+  const targetId = examinationId || ps.roundId || "";
+  const qs = targetId ? `?examination_id=${encodeURIComponent(targetId)}` : "";
+  const data = await api(`/api/print-sheets${qs}`);
   state.printSheets = data;
+  ps.rounds = data.rounds || [];
+  ps.roundId = data.selected_round_id || null;
+
+  if ($("psRoundSelect")) {
+    $("psRoundSelect").innerHTML = ps.rounds
+      .map((r) => `<option value="${r.id}" ${r.id === ps.roundId ? "selected" : ""}>${escapeHtml(r.name)} (${r.center_count} Centers)</option>`)
+      .join("");
+  }
+  if ($("psRoundCount")) {
+    $("psRoundCount").textContent = `${ps.rounds.length} Rounds`;
+  }
 
   const byBuilding = new Map();
   for (const b of data.buildings || []) {
@@ -2072,8 +2134,20 @@ function renderPrintWorkspace(printAllCenter = false) {
   const ps = ensurePsState();
   const center = ps.centers.find((c) => c.building_id === ps.buildingId) || ps.centers[0];
   const wrapper = $("printSheetsWrapper");
+  const activeRound = (ps.rounds || []).find((r) => r.id === ps.roundId);
   if (!center || !wrapper) {
-    if (wrapper) wrapper.innerHTML = `<div class="card"><div class="empty">No sheets available</div></div>`;
+    $("psCenterTitle").textContent = activeRound ? activeRound.name : "—";
+    $("psCenterMeta").textContent = "0 Centers • 0 Sheets • 0 Assignments";
+    $("psCatTabs").innerHTML = "";
+    $("psSheetTabs").innerHTML = "";
+    if (wrapper) {
+      wrapper.innerHTML = `<div class="card" style="max-width:560px;margin:24px auto;text-align:center">
+        <div style="font-size:38px;margin-bottom:8px">📂</div>
+        <h3>${escapeHtml(activeRound?.name || "This round")} is currently empty</h3>
+        <p class="card-sub">Import Excel workbooks into this round to generate printable sheets and QR codes automatically.</p>
+        ${activeRound ? `<button type="button" class="btn teal" data-open-import-round="${escapeHtml(activeRound.code)}">📥 Import Excel into this Round</button>` : ""}
+      </div>`;
+    }
     return;
   }
   ps.buildingId = center.building_id;

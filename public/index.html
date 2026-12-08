@@ -314,6 +314,17 @@
                 <span>EST Proctors Register</span>
                 <span id="psCenterCount" class="ps-badge ps-badge-est1">0 Centers</span>
               </div>
+              <div class="round-box">
+                <div class="round-label-row">
+                  <span>📅 Exam Round:</span>
+                  <span id="psRoundCount" style="color:#38bdf8">7 Rounds</span>
+                </div>
+                <div class="round-select-row">
+                  <select id="psRoundSelect" class="round-select" aria-label="Exam Round"></select>
+                  <button id="psAddRoundBtn" class="round-icon-btn" type="button" title="Add New Round">➕</button>
+                  <button id="psRenameRoundBtn" class="round-icon-btn" type="button" title="Rename Current Round">✏️</button>
+                </div>
+              </div>
               <input id="psSearch" class="ps-search-input" type="search" placeholder="Search center, head, or senior...">
               <div class="ps-filter-pills" id="psFilterPills">
                 <button type="button" class="ps-filter-pill active" data-ps-filter="ALL">All</button>
@@ -364,8 +375,8 @@
                 <input id="importFile" type="file" accept=".xlsx,.xls" required>
               </div>
               <div class="field">
-                <label for="importExamCode">Exam Code</label>
-                <input id="importExamCode" type="text" value="EST-DEC-2026" maxlength="60">
+                <label for="importExamCode">Target Exam Round</label>
+                <select id="importExamCode"></select>
               </div>
             </div>
             <button class="btn teal" type="submit">Preview File</button>

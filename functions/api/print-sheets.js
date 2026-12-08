@@ -14,8 +14,27 @@ export async function onRequestGet({ request, env }) {
     await requireUser(request, sql, { roles: ["ADMIN", "SENIOR"] });
 
     const url = new URL(request.url);
+    const examinationIdParam = Number(url.searchParams.get("examination_id") || 0) || null;
     const buildingIdFilter = Number(url.searchParams.get("building_id") || 0) || null;
     const sessionIdFilter = Number(url.searchParams.get("session_id") || 0) || null;
+
+    const rounds = await sql`
+      SELECT ex.id, ex.code, ex.name, ex.round_label,
+             ex.start_date::text AS start_date, ex.end_date::text AS end_date, ex.status,
+             COUNT(DISTINCT pa.building_id) FILTER (WHERE pa.status = 'ACTIVE')::int AS center_count,
+             COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE')::int AS assignment_count
+      FROM examinations ex
+      LEFT JOIN examination_sessions es ON es.examination_id = ex.id
+      LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
+      GROUP BY ex.id
+      ORDER BY ex.start_date ASC, ex.id ASC
+    `;
+
+    const selectedRoundId =
+      (examinationIdParam && rounds.some((r) => r.id === examinationIdParam) ? examinationIdParam : null) ||
+      rounds.find((r) => r.code === "EST-DEC-2026")?.id ||
+      rounds[0]?.id ||
+      null;
 
     const buildings = await sql`
       SELECT b.id, b.name,
@@ -30,6 +49,7 @@ export async function onRequestGet({ request, env }) {
     const sessions = await sql`
       SELECT id, session_code, session_name, exam_date::text AS exam_date, est_type, status
       FROM examination_sessions
+      WHERE (${selectedRoundId}::int IS NULL OR examination_id = ${selectedRoundId})
       ORDER BY exam_date ASC, id ASC
     `;
 
@@ -69,6 +89,7 @@ export async function onRequestGet({ request, env }) {
       WHERE pa.status = 'ACTIVE'
         AND r.is_active = TRUE
         AND b.is_active = TRUE
+        AND (${selectedRoundId}::int IS NULL OR es.examination_id = ${selectedRoundId})
         AND (${buildingIdFilter}::int IS NULL OR b.id = ${buildingIdFilter})
         AND (${sessionIdFilter}::int IS NULL OR es.id = ${sessionIdFilter})
       ORDER BY b.name ASC, pa.sheet_order ASC, es.exam_date ASC, es.id ASC,
@@ -145,6 +166,8 @@ export async function onRequestGet({ request, env }) {
     }));
 
     return jsonResponse({
+      rounds,
+      selected_round_id: selectedRoundId,
       buildings,
       sessions,
       sheets,

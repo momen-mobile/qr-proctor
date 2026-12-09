@@ -176,10 +176,15 @@
 
     // Print Paper Sheets toolbar
     "➕ Add Proctor": "➕ إضافة فرد",
+    "Add Proctor": "إضافة فرد",
     "🔄 Refresh DB": "🔄 تحديث DB",
+    "Refresh DB": "تحديث DB",
     "Include QR": "تضمين QR",
     "🖨️ Print Current Sheet": "🖨️ طباعة الشيت الحالي",
+    "Print Current Sheet": "طباعة الشيت الحالي",
     "🖨️ Print Whole Center": "🖨️ طباعة المركز بالكامل",
+    "Print Whole Center": "طباعة المركز بالكامل",
+    "Import Excel into this Round": "استيراد Excel لهذه الدورة",
 
     // Modals
     "Send QR Code": "إرسال كود QR",
@@ -248,14 +253,133 @@
     return AR[enText] || enText;
   }
 
+  const ICONS = {
+    login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+    board: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/>',
+    attendance: '<path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>',
+    reassign: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
+    replacements: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><line x1="20" y1="8" x2="20" y2="14"/><line x1="23" y1="11" x2="17" y2="11"/>',
+    reports: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+    accounts: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+    print: '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+    refresh: '<polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>',
+    eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+    play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+    lock: '<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    copy: '<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
+    check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
+    x: '<circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/>',
+    edit: '<path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>',
+    qr: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3z"/><path d="M17 17h4v4h-4z"/>',
+    plus: '<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/>',
+    send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
+    undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+    layers: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
+  };
+
+  function resolveIconKey(el) {
+    if (el.dataset.icon && ICONS[el.dataset.icon]) return el.dataset.icon;
+    const id = el.id || "";
+    const tab = el.dataset.tab || "";
+    const action = el.dataset.action || "";
+    if (tab && ICONS[tab]) return tab;
+    if (tab === "print-sheets") return "print";
+    if (id === "loginBtn") return "login";
+    if (id === "logoutBtn") return "logout";
+    if (id === "langToggleBtn") return "globe";
+    if (id === "loadRoomBtn") return "eye";
+    if (id === "startBtn" || id === "submitBtn") return "check";
+    if (id === "closeBtn" || id === "shareCloseBtn" || id === "excuseCancelBtn") return "x";
+    if (id === "copyLinkBtn" || el.dataset.copy !== undefined || el.dataset.copyLink !== undefined) return "copy";
+    if (id === "downloadReportBtn" || id === "shareDownloadBtn") return "download";
+    if (id === "printQrBtn" || id === "boardPrintBtn" || id === "printAccountsBtn" || id === "printCurrentSheetBtn" || id === "printCenterSheetsBtn") return "print";
+    if (id === "boardRefreshBtn" || id === "refreshQrBtn" || id === "reloadReplacementsBtn" || id === "reloadAccountsBtn" || id === "reloadBatchesBtn" || id === "printSheetsReloadBtn" || el.dataset.retry) return "refresh";
+    if (id === "printSheetsAddBtn" || id === "psAddRoundBtn" || id === "againBtn") return "plus";
+    if (id === "psRenameRoundBtn") return "edit";
+    if (id === "cloneCenterBtn") return "layers";
+    if (id === "excuseConfirmBtn") return "replacements";
+    if (action === "approve" || el.dataset.approve) return "check";
+    if (action === "reject" || action === "excuse") return "x";
+    if (action === "manual") return "edit";
+    if (action === "depart") return "logout";
+    if (action === "undo-depart") return "undo";
+    if (action === "replacement") return "replacements";
+    if (el.dataset.share !== undefined) return "send";
+    if (el.dataset.seniorQr !== undefined) return "qr";
+    if (el.dataset.openImportRound !== undefined) return "upload";
+    if (el.dataset.room !== undefined) return "eye";
+    const form = el.closest("form");
+    if (el.type === "submit" && form) {
+      if (form.id === "reassignForm") return "reassign";
+      if (form.id === "replacementForm") return "replacements";
+      if (form.id === "reportForm") return "eye";
+      if (form.id === "importForm") return "upload";
+    }
+    const txt = (el.dataset.i18nEn || el.textContent || "").toLowerCase();
+    if (txt.includes("print") || txt.includes("طباعة")) return "print";
+    if (txt.includes("refresh") || txt.includes("reload") || txt.includes("تحديث")) return "refresh";
+    if (txt.includes("download") || txt.includes("excel") || txt.includes("تحميل")) return "download";
+    if (txt.includes("copy") || txt.includes("نسخ")) return "copy";
+    if (txt.includes("save") || txt.includes("حفظ") || txt.includes("confirm") || txt.includes("تأكيد")) return "check";
+    if (txt.includes("cancel") || txt.includes("close") || txt.includes("إلغاء") || txt.includes("إغلاق")) return "x";
+    if (txt.includes("add") || txt.includes("إضافة")) return "plus";
+    if (txt.includes("edit") || txt.includes("تعديل")) return "edit";
+    if (txt.includes("qr")) return "qr";
+    return null;
+  }
+
+  function injectButtonIcons() {
+    document.querySelectorAll("button.btn, a.btn, .tab, .round-icon-btn").forEach((el) => {
+      if (el.querySelector(".btn-icon")) return;
+      const key = resolveIconKey(el);
+      if (!key || !ICONS[key]) return;
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "btn-icon");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = ICONS[key];
+      el.prepend(svg);
+    });
+  }
+
+  function getElementLabelText(el) {
+    let text = "";
+    for (const node of el.childNodes) {
+      if (node.nodeType === Node.TEXT_NODE) text += node.textContent;
+    }
+    return text.trim() || el.textContent.trim();
+  }
+
+  function setElementLabelText(el, nextText) {
+    const textNodes = [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
+    if (textNodes.length > 0) {
+      textNodes[0].textContent = nextText;
+      for (let i = 1; i < textNodes.length; i++) textNodes[i].textContent = "";
+    } else if (!el.querySelector(".btn-icon")) {
+      el.textContent = nextText;
+    } else {
+      el.appendChild(document.createTextNode(nextText));
+    }
+  }
+
   function applyDomTranslations() {
     const lang = getLang();
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
 
     document.querySelectorAll("[data-i18n]").forEach((el) => {
-      if (!el.dataset.i18nEn) el.dataset.i18nEn = el.textContent.trim();
-      el.textContent = lang === "ar" ? (AR[el.dataset.i18nEn] || el.dataset.i18nEn) : el.dataset.i18nEn;
+      if (!el.dataset.i18nEn) el.dataset.i18nEn = getElementLabelText(el);
+      const next = lang === "ar" ? (AR[el.dataset.i18nEn] || el.dataset.i18nEn) : el.dataset.i18nEn;
+      setElementLabelText(el, next);
     });
 
     document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach((el) => {
@@ -264,26 +388,27 @@
       if (base) el.setAttribute("placeholder", lang === "ar" ? (AR[base] || base) : base);
     });
 
-    // Auto-translate static labels/buttons/headings that don't have dynamic children
+    // Auto-translate static labels/buttons/headings that don't have dynamic children (or only contain .btn-icon)
     const selectors = ".tab, .card h2, .card h3, .card .card-sub, .field label, .stat .label, th, button.btn, a.btn, .pill-btn, .qr-empty, .auth-card h1, .auth-card .sub, .auth-footer, .checkin-card h1, .checkin-card .sub, .kv .k, .qr-meta .k, .modal-card h2, .modal-card .card-sub, .field-label";
     document.querySelectorAll(selectors).forEach((el) => {
       if (el.closest(".ps-dashboard")) {
-        // Keep print register sheet strictly English; only translate toolbar buttons
         if (!el.matches(".ps-topbar button")) return;
       }
-      if (el.children.length > 0) return;
-      if (!el.dataset.i18nEn) el.dataset.i18nEn = el.textContent.trim();
+      const nonIconChildren = [...el.children].filter((c) => !c.classList.contains("btn-icon"));
+      if (nonIconChildren.length > 0) return;
+      if (!el.dataset.i18nEn) el.dataset.i18nEn = getElementLabelText(el);
       const base = el.dataset.i18nEn;
       if (base && AR[base]) {
-        el.textContent = lang === "ar" ? AR[base] : base;
+        setElementLabelText(el, lang === "ar" ? AR[base] : base);
       }
     });
 
     const toggleBtn = document.getElementById("langToggleBtn");
     if (toggleBtn) {
-      toggleBtn.textContent = lang === "ar" ? "EN" : "عربي";
+      setElementLabelText(toggleBtn, lang === "ar" ? "EN" : "عربي");
       toggleBtn.title = lang === "ar" ? "Switch to English" : "التبديل للعربية";
     }
+    injectButtonIcons();
   }
 
   function setLang(lang) {
@@ -313,6 +438,19 @@
     applyDomTranslations();
   }
 
-  window.EST_I18N = { getLang, setLang, t, applyDomTranslations };
-  document.addEventListener("DOMContentLoaded", injectLangToggle);
+  window.EST_I18N = { getLang, setLang, t, applyDomTranslations, injectButtonIcons };
+  document.addEventListener("DOMContentLoaded", () => {
+    injectLangToggle();
+    injectButtonIcons();
+    let rafPending = false;
+    const obs = new MutationObserver(() => {
+      if (rafPending) return;
+      rafPending = true;
+      requestAnimationFrame(() => {
+        rafPending = false;
+        injectButtonIcons();
+      });
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  });
 })();

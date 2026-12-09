@@ -2590,7 +2590,7 @@ function renderPrintWorkspace(printAllCenter = false) {
         <div style="font-size:38px;margin-bottom:8px">📂</div>
         <h3>${escapeHtml(activeRound?.name || "This round")} is currently empty</h3>
         <p class="card-sub">Import Excel workbooks into this round to generate printable sheets and QR codes automatically.</p>
-        ${activeRound ? `<button type="button" class="btn teal" data-open-import-round="${escapeHtml(activeRound.code)}">📥 Import Excel into this Round</button>` : ""}
+        ${activeRound ? `<button type="button" class="btn teal" data-open-import-round="${escapeHtml(activeRound.code)}">Import Excel into this Round</button>` : ""}
       </div>`;
     }
     return;

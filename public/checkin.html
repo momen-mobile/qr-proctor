@@ -28,12 +28,13 @@
 
         <form id="checkinForm">
           <div class="field">
+            <label for="proctorSearch">Select your name</label>
             <input id="proctorSearch" type="search" class="search-input" placeholder="Search your name...">
           </div>
           <div id="proctorList" class="proctor-list"></div>
           <div class="checkin-submit">
-            <button id="submitBtn" class="btn block teal" type="submit" disabled>Confirm Check-in</button>
             <div class="checkin-hint" id="checkinHint">Select your name from the list first</div>
+            <button id="submitBtn" class="btn block teal" type="submit" disabled>Confirm Check-in</button>
           </div>
         </form>
         <div class="notice" style="margin-top:12px">This QR code expires quickly. If it expires, scan the refreshed QR code from the screen.</div>

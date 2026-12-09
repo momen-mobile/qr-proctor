@@ -54,11 +54,15 @@ async function loadContext() {
   }
 }
 
+function tr(en, ar) {
+  return window.EST_I18N?.getLang?.() === "ar" ? ar : en;
+}
+
 function renderContext(data) {
   const c = data.context || {};
   $("ctxExam").textContent = c.examination_name || "—";
   $("ctxSession").textContent = c.session_name || "—";
-  $("ctxDate").textContent = c.exam_date || "—";
+  $("ctxDate").textContent = window.EST_I18N?.formatHumanDate?.(c.exam_date) || c.exam_date || "—";
   $("ctxBuilding").textContent = c.building_name || "—";
   $("ctxRoom").textContent = c.room_number || "—";
   $("ctxSenior").textContent = c.senior_name || "—";
@@ -66,7 +70,7 @@ function renderContext(data) {
   const list = $("proctorList");
   const pros = data.assigned_proctors || [];
   if (!pros.length) {
-    list.innerHTML = `<div class="empty">No proctors assigned to this room.</div>`;
+    list.innerHTML = `<div class="empty">${escapeHtml(tr("No proctors assigned to this room.", "لا يوجد مراقبون مسجلون في هذه القاعة."))}</div>`;
   } else {
     list.innerHTML = pros
       .map((p) => {
@@ -74,11 +78,19 @@ function renderContext(data) {
         const done = !["NOT_REQUESTED", "ABSENT"].includes(status);
         const label =
           status === "PENDING_APPROVAL"
-            ? "Pending Approval"
+            ? tr("Pending Approval", "مستني الموافقة")
             : status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED"
-              ? "Approved"
+              ? tr("Checked In ✓", "تم تسجيلك ✓")
               : status === "REJECTED"
-                ? "Rejected"
+                ? tr("Rejected", "مرفوض")
+                : tr("Not checked in", "لسه ما سجلتش");
+        const badgeCls =
+          status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED"
+            ? "ok"
+            : status === "REJECTED"
+              ? "bad"
+              : status === "PENDING_APPROVAL"
+                ? "warn"
                 : "";
         return `
           <label class="proctor-option ${done ? "done" : ""}">
@@ -87,7 +99,7 @@ function renderContext(data) {
               <strong>${escapeHtml(p.full_name)}</strong>
               <span class="notice"> ${escapeHtml(p.role_in_room || "")}</span>
             </span>
-            ${label ? `<span class="badge ${label === "Approved" ? "ok" : label === "Rejected" ? "bad" : "warn"}">${label}</span>` : ""}
+            <span class="badge ${badgeCls}">${escapeHtml(label)}</span>
           </label>`;
       })
       .join("");
@@ -105,11 +117,14 @@ function syncSubmitState() {
   const anyLeft = Boolean(document.querySelector('input[name="proctor"]:not(:disabled)'));
   if (!anyLeft) {
     btn.disabled = true;
-    if (hint) hint.textContent = "All proctors in this room have already checked in. Ask your Senior if your name is missing.";
+    if (hint) hint.textContent = tr(
+      "All proctors in this room have already checked in. Ask your Senior if your name is missing.",
+      "كل المراقبين في هذه القاعة سجلوا حضورهم بالفعل. اسأل السينيور لو اسمك غير موجود.",
+    );
     return;
   }
   btn.disabled = !selected;
-  if (hint) hint.textContent = selected ? "" : "Select your name from the list first";
+  if (hint) hint.textContent = selected ? "" : tr("Select your name from the list first", "اختر اسمك من القائمة أولاً");
   document.querySelectorAll("#proctorList .proctor-option").forEach((el) => {
     const input = el.querySelector("input");
     el.classList.toggle("selected", Boolean(input && input.checked));

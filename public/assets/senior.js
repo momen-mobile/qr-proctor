@@ -54,20 +54,51 @@
     }
   }
 
+  function tr(en, ar) {
+    return window.EST_I18N?.getLang?.() === "ar" ? ar : en;
+  }
+
+  function openSeniorConfirm(title, message) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "modal-backdrop";
+      overlay.innerHTML = `
+        <div class="modal-card" style="max-width:420px">
+          <h2 style="margin:0 0 8px">${esc(title)}</h2>
+          <p class="card-sub" style="margin:0 0 18px">${esc(message)}</p>
+          <div class="btn-row" style="justify-content:flex-end">
+            <button type="button" class="btn ghost" data-cancel="1">${esc(tr("Cancel", "إلغاء"))}</button>
+            <button type="button" class="btn teal" data-ok="1">${esc(tr("Confirm", "تأكيد"))}</button>
+          </div>
+        </div>
+      `;
+      const cleanup = (val) => {
+        overlay.remove();
+        resolve(val);
+      };
+      overlay.querySelector("[data-cancel]").addEventListener("click", () => cleanup(false));
+      overlay.querySelector("[data-ok]").addEventListener("click", () => cleanup(true));
+      overlay.addEventListener("click", (ev) => {
+        if (ev.target === overlay) cleanup(false);
+      });
+      document.body.appendChild(overlay);
+    });
+  }
+
   function statusInfo(status) {
     if (status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED") {
-      return { label: "Present ✓", cls: "ok", group: "APPROVED" };
+      return { label: tr("Present ✓", "حاضر ✓"), cls: "ok", group: "APPROVED" };
     }
     if (status === "PENDING_APPROVAL") {
-      return { label: "Pending Approval", cls: "warn", group: "PENDING_APPROVAL" };
+      return { label: tr("Pending Approval", "بانتظار الموافقة"), cls: "warn", group: "PENDING_APPROVAL" };
     }
     if (status === "ABSENT") {
-      return { label: "Absent", cls: "bad", group: "NOT_CHECKED_IN" };
+      return { label: tr("Absent", "غائب"), cls: "bad", group: "NOT_CHECKED_IN" };
     }
     if (status === "REJECTED") {
-      return { label: "Rejected", cls: "bad", group: "NOT_CHECKED_IN" };
+      return { label: tr("Rejected", "مرفوض"), cls: "bad", group: "NOT_CHECKED_IN" };
     }
-    return { label: "Not Checked In", cls: "muted", group: "NOT_CHECKED_IN" };
+    return { label: tr("Not Checked In", "لم يسجل"), cls: "muted", group: "NOT_CHECKED_IN" };
   }
 
   function showSeniorToast(msg, tone = "error") {
@@ -108,9 +139,9 @@
   }
 
   function categoryLabel(cat) {
-    if (cat === "CONTROL_ROOM") return { label: "Control Room", cls: "warn" };
+    if (cat === "CONTROL_ROOM") return { label: tr("Control Room", "غرفة كنترول"), cls: "warn" };
     if (cat === "ASSN_ROOM") return { label: "ASSN", cls: "info" };
-    return { label: "Exam Room", cls: "" };
+    return { label: tr("Exam Room", "قاعة اختبار"), cls: "" };
   }
 
   function showError(msg) {
@@ -162,17 +193,18 @@
   function renderHeaderAndSessions() {
     const d = state.data;
     const p = d.person || {};
-    $("seniorTitle").textContent = p.full_name || "Supervisor Board";
-    $("personHeading").textContent = `Welcome, ${p.full_name || ""}`;
-    $("seniorRoleBadge").textContent = p.role_label || (p.is_head ? "Head of Building" : "Senior");
+    $("seniorTitle").textContent = p.full_name || tr("Supervisor Board", "لوحة السينيور");
+    $("personHeading").textContent = `${tr("Welcome,", "أهلاً بك،")} ${p.full_name || ""}`;
+    const roleRaw = p.role_label || (p.is_head ? "Head of Building" : "Senior");
+    $("seniorRoleBadge").textContent = window.EST_I18N?.t?.(roleRaw) || roleRaw;
     const bNames = (d.buildings || []).map((b) => b.name).join(" • ");
-    $("seniorBuildings").textContent = bNames || "No buildings assigned in this session";
+    $("seniorBuildings").textContent = bNames || tr("No buildings assigned in this session", "لا توجد مباني مسندة في هذه الجلسة");
 
+    const validSessions = (d.sessions || []).filter((s) => !/^1900-/.test(String(s.exam_date || "")));
     const sel = $("seniorSessionSelect");
-    sel.innerHTML = (d.sessions || [])
+    sel.innerHTML = (validSessions.length ? validSessions : d.sessions || [])
       .map((s) => {
-        const clean = String(s.session_name || s.session_code || "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
-        const label = s.exam_date ? `${s.exam_date} — ${clean}` : clean;
+        const label = window.EST_I18N?.formatSessionHuman?.(s) || (s.exam_date ? `${s.exam_date} — ${s.session_name || s.session_code}` : (s.session_name || s.session_code));
         return `<option value="${s.id}" ${s.id === d.selected_session_id ? "selected" : ""}>${esc(label)}</option>`;
       })
       .join("");
@@ -215,11 +247,11 @@
       }
     }
     $("seniorSummary").innerHTML = `
-      <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">Total Rooms</div></div>
-      <div class="stat"><div class="value">${sPeople}</div><div class="label">Total Assigned</div></div>
-      <div class="stat ok"><div class="value">${sApproved}</div><div class="label">Present</div></div>
-      <div class="stat"><div class="value">${sDeparted}</div><div class="label">Departed</div></div>
-      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">Not Checked In</div></div>
+      <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">${esc(tr("Total Rooms", "إجمالي القاعات"))}</div></div>
+      <div class="stat"><div class="value">${sPeople}</div><div class="label">${esc(tr("Total Assigned", "إجمالي المكلفين"))}</div></div>
+      <div class="stat ok"><div class="value">${sApproved}</div><div class="label">${esc(tr("Present", "حاضر"))}</div></div>
+      <div class="stat"><div class="value">${sDeparted}</div><div class="label">${esc(tr("Departed", "انصرف"))}</div></div>
+      <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">${esc(tr("Not Checked In", "لم يسجل"))}</div></div>
     `;
 
     const filteredRooms = baseRooms
@@ -250,7 +282,7 @@
 
     const container = $("seniorRoomsList");
     if (!filteredRooms.length) {
-      container.innerHTML = `<div class="card"><div class="empty">No matching rooms or staff found</div></div>`;
+      container.innerHTML = `<div class="card"><div class="empty">${esc(tr("No matching rooms or staff found", "لا توجد قاعات أو أفراد مطابقون للبحث"))}</div></div>`;
       return;
     }
 
@@ -258,12 +290,12 @@
       .map((rm) => {
         const cat = categoryLabel(rm.room_category);
         const qrBtn = rm.qr_token
-          ? `<a class="btn small ghost" href="/qr.html?token=${encodeURIComponent(rm.qr_token)}" target="_blank" rel="noopener">Room QR</a>`
+          ? `<a class="btn small ghost" href="/qr.html?token=${encodeURIComponent(rm.qr_token)}" target="_blank" rel="noopener">${esc(tr("Room QR", "كود القاعة"))}</a>`
           : "";
         const allProctorIds = rm.people.map((p) => p.proctor_id).filter(Boolean);
         const markAllBtn = allProctorIds.length
-          ? `<button class="btn small teal" type="button" data-mark-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Present ✓</button>
-             <button class="btn small secondary" type="button" data-depart-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Departed ✓</button>`
+          ? `<button class="btn small secondary" type="button" data-mark-all="${rm.room_id}" data-room-name="${esc(rm.room_number)}" data-proctors="${esc(JSON.stringify(allProctorIds))}">${esc(tr("Mark All Present ✓", "تعليم الكل حاضر"))}</button>
+             <button class="btn small ghost" type="button" data-depart-all="${rm.room_id}" data-room-name="${esc(rm.room_number)}" data-proctors="${esc(JSON.stringify(allProctorIds))}">${esc(tr("Mark All Departed ✓", "تعليم الكل منصرف"))}</button>`
           : "";
         const peopleRows = rm.people.length
           ? rm.people
@@ -279,27 +311,26 @@
                     <div class="senior-person-info">
                       <div class="senior-person-name">
                         <strong>${esc(person.full_name)}</strong>
-                        <span class="chip">${esc(person.role_in_room || "Proctor")}</span>
-                        ${person.affiliation_type ? `<span class="chip">${esc(person.affiliation_type)}</span>` : ""}
+                        <span class="chip">${esc(window.EST_I18N?.t?.(person.role_in_room || "Proctor") || person.role_in_room || "Proctor")}</span>
                       </div>
                       <div class="senior-person-meta">
-                        ${phone ? `<span class="mono" dir="ltr">${esc(phone)}</span>` : `<span class="notice">No phone</span>`}
+                        ${phone ? `<span class="mono" dir="ltr">${esc(phone)}</span>` : `<span class="notice">${esc(tr("No phone", "بدون موبايل"))}</span>`}
                       </div>
                     </div>
                     <div class="senior-person-actions">
                       <span class="badge ${st.cls}">${st.label}${person.attendance_time ? ` · ${esc(fmtShortTime(person.attendance_time))}` : ""}</span>
-                      ${isDeparted ? `<span class="badge info">Departed ✓${person.departure_time ? ` · ${esc(fmtShortTime(person.departure_time))}` : ""}</span>` : ""}
-                      <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${isPresent ? "Undo" : "Present ✓"}</button>
-                      <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${isAbsent ? "Undo" : "Absent"}</button>
-                      <button class="btn small ${isDeparted ? "secondary" : "ghost"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isDeparted ? "RESET_DEPART" : "DEPART"}">${isDeparted ? "Undo Depart" : "Depart ✓"}</button>
-                      ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Call</a>` : ""}
-                      ${wa ? `<a class="btn small secondary" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
+                      ${isDeparted ? `<span class="badge blue">${esc(tr("Departed ✓", "انصرف ✓"))}${person.departure_time ? ` · ${esc(fmtShortTime(person.departure_time))}` : ""}</span>` : ""}
+                      <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${esc(isPresent ? tr("Undo", "تراجع") : tr("Present ✓", "حاضر ✓"))}</button>
+                      <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${esc(isAbsent ? tr("Undo", "تراجع") : tr("Absent", "غائب"))}</button>
+                      <button class="btn small ${isDeparted ? "secondary" : "ghost"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isDeparted ? "RESET_DEPART" : "DEPART"}">${esc(isDeparted ? tr("Undo Depart", "تراجع عن الانصراف") : tr("Depart ✓", "انصراف"))}</button>
+                      ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">${esc(tr("Call", "اتصال"))}</a>` : ""}
+                      ${wa ? `<a class="btn small secondary" href="${esc(wa)}" target="_blank" rel="noopener">${esc(tr("WhatsApp", "واتساب"))}</a>` : ""}
                     </div>
                   </div>
                 `;
               })
               .join("")
-          : `<div class="empty">No proctors assigned to this room</div>`;
+          : `<div class="empty">${esc(tr("No proctors assigned to this room", "لا يوجد مراقبون مسندون لهذه القاعة"))}</div>`;
 
         return `
           <div class="card senior-room-card">
@@ -308,11 +339,11 @@
                 <div class="senior-room-title">
                   <h3>${esc(rm.room_number)}</h3>
                   <span class="badge ${cat.cls}">${cat.label}</span>
-                  <span class="badge">${rm.people.length} Staff</span>
+                  <span class="badge">${rm.people.length} ${esc(tr("Staff", "أفراد"))}</span>
                 </div>
                 <div class="notice">
-                  ${esc(rm.building_name)} • ${esc(rm.floor_label || "—")}
-                  ${rm.senior_name ? ` • Senior: <strong>${esc(rm.senior_name)}</strong>` : ""}
+                  ${esc(rm.building_name)}
+                  ${rm.senior_name ? ` • ${esc(tr("Senior:", "السينيور:"))} <strong>${esc(rm.senior_name)}</strong>` : ""}
                 </div>
               </div>
               <div class="btn-row">${markAllBtn}${qrBtn}</div>
@@ -347,11 +378,20 @@
     renderRooms();
   });
 
-  $("seniorRoomsList").addEventListener("click", (e) => {
+  $("seniorRoomsList").addEventListener("click", async (e) => {
     const allBtn = e.target.closest("[data-mark-all]");
     if (allBtn) {
       const roomId = Number(allBtn.dataset.markAll);
+      const roomName = allBtn.dataset.roomName || "";
       const ids = JSON.parse(allBtn.dataset.proctors || "[]");
+      const ok = await openSeniorConfirm(
+        tr("Confirm Mark All Present", "تأكيد تعليم الكل حاضر"),
+        tr(
+          `Mark all ${ids.length} proctor(s) in room ${roomName} as Present?`,
+          `هل تريد تعليم كل المراقبين في قاعة ${roomName} (${ids.length} أفراد) كـ حاضر؟`,
+        ),
+      );
+      if (!ok) return;
       allBtn.disabled = true;
       markAttendance(roomId, ids, "PRESENT").finally(() => { allBtn.disabled = false; });
       return;
@@ -359,7 +399,16 @@
     const departAllBtn = e.target.closest("[data-depart-all]");
     if (departAllBtn) {
       const roomId = Number(departAllBtn.dataset.departAll);
+      const roomName = departAllBtn.dataset.roomName || "";
       const ids = JSON.parse(departAllBtn.dataset.proctors || "[]");
+      const ok = await openSeniorConfirm(
+        tr("Confirm Mark All Departed", "تأكيد انصراف الكل"),
+        tr(
+          `Mark all ${ids.length} proctor(s) in room ${roomName} as Departed?`,
+          `هل تريد تسجيل انصراف كل المراقبين في قاعة ${roomName} (${ids.length} أفراد)؟`,
+        ),
+      );
+      if (!ok) return;
       departAllBtn.disabled = true;
       markAttendance(roomId, ids, "DEPART").finally(() => { departAllBtn.disabled = false; });
       return;

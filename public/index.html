@@ -81,7 +81,7 @@
       </section>
 
       <section class="panel" id="panel-attendance">
-        <div class="card">
+        <div class="card" id="roomPickerCard">
           <h2>Select Session &amp; Room</h2>
           <p class="card-sub">Choose a session and room to view the proctor roster and manage attendance.</p>
           <div class="grid controls">
@@ -108,10 +108,11 @@
                 <div class="meta" id="roomMeta">—</div>
               </div>
               <div class="btn-row">
+                <button id="changeRoomBtn" class="btn ghost small" type="button">Change Room</button>
                 <span id="attendanceBadge" class="badge">—</span>
                 <button id="startBtn" class="btn teal" type="button">Start Attendance</button>
                 <button id="refreshQrBtn" class="btn secondary" type="button">Refresh QR</button>
-                <button id="closeBtn" class="btn danger" type="button">Close Attendance</button>
+                <button id="closeBtn" class="btn ghost danger-outline" type="button">Close Attendance</button>
               </div>
             </div>
           </div>
@@ -356,7 +357,7 @@
                   <span>Include QR</span>
                 </label>
                 <button id="printSheetsAddBtn" class="btn small secondary" type="button">Add Proctor</button>
-                <button id="printSheetsReloadBtn" class="btn secondary small" type="button">Refresh DB</button>
+                <button id="printSheetsReloadBtn" class="btn secondary small" type="button">Reload Data</button>
                 <button id="printCurrentSheetBtn" class="btn teal" type="button">Print Current Sheet</button>
                 <button id="printCenterSheetsBtn" class="btn navy" type="button">Print Whole Center</button>
               </div>
@@ -389,7 +390,10 @@
                 <select id="importExamCode"></select>
               </div>
             </div>
-            <button class="btn teal" type="submit">Preview File</button>
+            <div class="btn-row">
+              <button class="btn teal" type="submit">Preview File</button>
+              <button id="downloadTemplateBtn" class="btn ghost" type="button">Download Excel Template</button>
+            </div>
           </form>
           <div id="importPreview" class="notice" style="margin-top:14px"></div>
           <div id="importActions" class="btn-row" style="margin-top:10px"></div>

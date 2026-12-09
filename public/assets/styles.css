@@ -127,6 +127,8 @@ select:focus {
   box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
 }
 .btn.ghost:hover { background: #eff6ff; border-color: #93c5fd; filter: none; box-shadow: 0 2px 6px rgba(37, 99, 235, .1); }
+.btn.danger-outline { color: var(--bad); border-color: #fca5a5; background: #fff; }
+.btn.danger-outline:hover { background: #fef2f2; border-color: var(--bad); }
 .topbar .btn.ghost {
   background: rgba(255, 255, 255, .12); color: #fff; border-color: rgba(255, 255, 255, .24);
   box-shadow: none;
@@ -255,7 +257,7 @@ select:focus {
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; -webkit-overflow-scrolling: touch; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 760px; }
 th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
-th { background: #f1f5f9; font-size: 12px; color: #475569; position: sticky; top: 0; }
+th { background: #f1f5f9; font-size: 12px; color: #475569; position: sticky; top: 0; white-space: nowrap; }
 tr:last-child td:not(.register-table td) { border-bottom: 0; }
 tbody tr:hover { background: #f8fafc; }
 .empty { padding: 30px; text-align: center; color: var(--muted); font-size: 14px; }
@@ -418,8 +420,15 @@ table { font-size: 14px; }
 
 /* ---- Mobile first: the phone is the main screen ---- */
 @media (max-width: 640px) {
-  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .tab { flex: 0 0 auto; }
+  .tabs { flex-wrap: wrap; overflow-x: visible; padding: 8px 12px; gap: 6px; }
+  .tab { flex: 0 0 auto; padding: 7px 11px; font-size: 12px; }
+  .global-round-bar { width: 100%; justify-content: space-between; }
+  .global-round-bar select { min-width: 0; flex: 1; }
+  .board-filters { display: flex; flex-direction: column; gap: 8px; }
+  .board-filters input, .board-filters select { min-height: 40px !important; padding: 8px 10px !important; }
+  #roomPanel .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px; }
+  #roomPanel .stat { padding: 10px; }
+  #roomPanel .stat .value { font-size: 20px; }
   .board-grid { grid-template-columns: 1fr; gap: 10px; }
   .room-card { padding: 16px; }
   .room-card .room-actions { gap: 8px; }

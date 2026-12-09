@@ -9,7 +9,7 @@
     "Password": "كلمة المرور",
     "Sign In": "تسجيل الدخول",
     "Signing in...": "جاري الدخول...",
-    "Access is available for Admin and Senior accounts. Default credentials are listed in README.": "الدخول متاح لحسابات الإدارة والسينيور.",
+    "Access is available for Admin and Senior accounts. Default credentials are listed in README.": "بيانات الدخول بتوصلك من إدارة الامتحان.",
     "Smart Proctor Attendance": "نظام حضور المراقبين الذكي",
     "Sign Out": "خروج",
     "Admin": "إدارة",
@@ -238,15 +238,70 @@
     "Search your name...": "ابحث باسمك...",
     "Search center, head, or senior...": "ابحث بالمركز أو الهيد أو السينيور...",
     "e.g. Did not arrive by session start": "مثال: لم يحضر حتى بدء الجلسة",
+    "Total Rooms": "إجمالي القاعات",
+    "Total Assigned": "إجمالي المكلفين",
+    "Not Checked In": "لم يسجل",
+    "Mark All Present ✓": "تعليم الكل حاضر",
+    "Mark All Departed ✓": "تعليم الكل منصرف",
+    "Room QR": "كود القاعة",
+    "Present ✓": "حاضر ✓",
+    "Departed ✓": "انصرف ✓",
+    "Undo": "تراجع",
+    "Depart ✓": "انصراف",
+    "Absent": "غائب",
+    "Call": "اتصال",
+    "WhatsApp": "واتساب",
+    "Staff": "أفراد",
+    "Exam Room": "قاعة اختبار",
+    "All": "الكل",
+    "Show All Floors": "عرض كل الأدوار",
+    "Head & Senior Board": "لوحة السينيور والهيد",
+    "All rooms and staff assigned under your supervision": "كل القاعات والأفراد تحت إشرافك",
+    "Select your name": "اختر اسمك",
+    "All proctors in this room have already checked in": "كل المراقبين في هذه القاعة سجلوا حضورهم بالفعل",
+    "Select your name from the list first": "اختر اسمك من القائمة أولاً",
+    "Reload Data": "إعادة تحميل البيانات",
+    "Clone Center to Next Round": "نقل سنتر لدورة قادمة",
+    "Download Excel Template": "تنزيل قالب Excel",
   };
 
   function getLang() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      return saved === "ar" ? "ar" : "en";
+      return saved === "en" ? "en" : "ar";
     } catch {
-      return "en";
+      return "ar";
     }
+  }
+
+  function formatHumanDate(isoDate) {
+    if (!isoDate || /^1900-/.test(String(isoDate))) return "";
+    const parts = String(isoDate).slice(0, 10).split("-");
+    if (parts.length !== 3) return String(isoDate);
+    const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+    if (Number.isNaN(d.getTime())) return String(isoDate);
+    if (getLang() === "ar") {
+      return d.toLocaleDateString("ar-EG", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    }
+    return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  }
+
+  function formatSessionHuman(s) {
+    if (!s) return "—";
+    const dateStr = formatHumanDate(s.exam_date);
+    const code = String(s.session_code || "").toUpperCase();
+    const isAr = getLang() === "ar";
+    let typeLabel = s.session_name || s.session_code || "";
+    if (isAr) {
+      if (code === "EST-1" || s.est_type === "1") typeLabel = "الجلسة الأولى (EST 1)";
+      else if (code === "EST-2" || s.est_type === "2") typeLabel = "الجلسة الثانية (EST 2)";
+      else if (code.startsWith("ASSN")) typeLabel = `جلسة ${code}`;
+    } else {
+      typeLabel = String(s.session_name || s.session_code || "").replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "").trim();
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayTag = String(s.exam_date || "").slice(0, 10) === todayIso ? (isAr ? " (اليوم)" : " (Today)") : "";
+    return dateStr ? `${dateStr}${todayTag} — ${typeLabel}` : `${typeLabel}${todayTag}`;
   }
 
   function t(enText) {
@@ -404,11 +459,10 @@
       }
     });
 
-    const toggleBtn = document.getElementById("langToggleBtn");
-    if (toggleBtn) {
+    document.querySelectorAll(".lang-toggle-btn").forEach((toggleBtn) => {
       setElementLabelText(toggleBtn, lang === "ar" ? "EN" : "عربي");
       toggleBtn.title = lang === "ar" ? "Switch to English" : "التبديل للعربية";
-    }
+    });
     injectButtonIcons();
   }
 
@@ -421,25 +475,32 @@
   }
 
   function injectLangToggle() {
-    const userbox = document.querySelector(".topbar .userbox") || document.querySelector(".qr-page .btn-row") || document.querySelector(".checkin-card");
-    if (!userbox || document.getElementById("langToggleBtn")) return;
-    const btn = document.createElement("button");
-    btn.id = "langToggleBtn";
-    btn.type = "button";
-    btn.className = "btn small ghost lang-toggle-btn";
-    btn.addEventListener("click", () => {
-      setLang(getLang() === "ar" ? "en" : "ar");
-    });
-    if (userbox.classList.contains("checkin-card")) {
-      btn.style.float = "right";
-      userbox.prepend(btn);
-    } else {
-      userbox.prepend(btn);
+    const targets = [
+      document.querySelector(".topbar .userbox"),
+      document.querySelector(".qr-page .btn-row"),
+      document.querySelector(".checkin-card"),
+      document.querySelector(".auth-card"),
+    ].filter(Boolean);
+    for (const container of targets) {
+      if (container.querySelector(".lang-toggle-btn")) continue;
+      const btn = document.createElement("button");
+      if (!document.getElementById("langToggleBtn")) btn.id = "langToggleBtn";
+      btn.type = "button";
+      btn.className = "btn small ghost lang-toggle-btn";
+      btn.addEventListener("click", () => {
+        setLang(getLang() === "ar" ? "en" : "ar");
+      });
+      if (container.classList.contains("checkin-card") || container.classList.contains("auth-card")) {
+        btn.style.float = "left";
+        container.prepend(btn);
+      } else {
+        container.prepend(btn);
+      }
     }
     applyDomTranslations();
   }
 
-  window.EST_I18N = { getLang, setLang, t, applyDomTranslations, injectButtonIcons };
+  window.EST_I18N = { getLang, setLang, t, applyDomTranslations, injectButtonIcons, formatHumanDate, formatSessionHuman };
   document.addEventListener("DOMContentLoaded", () => {
     injectLangToggle();
     injectButtonIcons();

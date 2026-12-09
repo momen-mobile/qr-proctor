@@ -25,7 +25,8 @@ export async function onRequestGet({ request, env }) {
         FROM examination_sessions es
         JOIN examinations ex ON ex.id = es.examination_id
         LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
-        WHERE (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
+        WHERE es.exam_date >= DATE '2000-01-01'
+          AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
           AND EXISTS (
           SELECT 1 FROM senior_room_assignments sra
           WHERE sra.session_id = es.id
@@ -45,7 +46,8 @@ export async function onRequestGet({ request, env }) {
         FROM examination_sessions es
         JOIN examinations ex ON ex.id = es.examination_id
         LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
-        WHERE (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
+        WHERE es.exam_date >= DATE '2000-01-01'
+          AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         GROUP BY es.id, ex.name
         HAVING COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') > 0
         ORDER BY COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') DESC, es.exam_date ASC, es.id ASC

@@ -15,7 +15,7 @@ const STATUS = {
   NOT_REQUESTED: ["Not Checked In", ""],
   PENDING_APPROVAL: ["Pending Approval", "warn"],
   PRESENT_APPROVED: ["Present", "ok"],
-  MANUALLY_ADDED_APPROVED: ["Manual Entry", "ok"],
+  MANUALLY_ADDED_APPROVED: ["Manual Entry", "blue"],
   REJECTED: ["Rejected", "bad"],
   ABSENT: ["Absent", "bad"],
 };
@@ -450,6 +450,11 @@ function bindEvents() {
   });
 
   $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
+  $("changeRoomBtn")?.addEventListener("click", () => {
+    const card = $("roomPickerCard");
+    if (card) card.hidden = !card.hidden;
+  });
+  $("downloadTemplateBtn")?.addEventListener("click", () => downloadExcelTemplate().catch((err) => toast(err.message, "error")));
   $("boardRefreshBtn").addEventListener("click", () => loadBoard());
   $("boardPrintBtn").addEventListener("click", () => printBoardQr());
   $("boardSession").addEventListener("change", () => {
@@ -1016,6 +1021,9 @@ function activateTab(name) {
 
 function formatSessionLabel(s) {
   if (!s) return "—";
+  if (window.EST_I18N?.formatSessionHuman) {
+    return window.EST_I18N.formatSessionHuman(s);
+  }
   const clean = String(s.session_name || s.session_code || "")
     .replace(/\s*\(\d{4}-\d{2}-\d{2}\)\s*$/, "")
     .trim();
@@ -1115,7 +1123,7 @@ async function loadLookups(examId = state.activeExamId) {
   }
 
   $("reportType").innerHTML = Object.entries(REPORT_TYPES)
-    .map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`)
+    .map(([value, label]) => `<option value="${value}">${escapeHtml(t(label))}</option>`)
     .join("");
   populateReportRooms();
   syncSeniorRoomOptions();
@@ -1162,11 +1170,22 @@ function allowedRoomsForSession(sessionId) {
 }
 
 function fillRoomSelect(el, sessionId) {
+  const list = allowedRoomsForSession(sessionId);
+  const nameCounts = new Map();
+  for (const r of list) {
+    const key = `${r.building_id}|${r.room_number}`;
+    nameCounts.set(key, (nameCounts.get(key) || 0) + 1);
+  }
   fillSelect(
     el,
-    allowedRoomsForSession(sessionId),
+    list,
     (r) => r.id,
-    (r) => `${r.building_name} — ${r.room_number} (${r.floor_label || "—"})`,
+    (r) => {
+      const dup = (nameCounts.get(`${r.building_id}|${r.room_number}`) || 0) > 1;
+      const catTag = r.room_category === "CONTROL_ROOM" ? ` (${t("Control Room")})` : r.room_category === "ASSN_ROOM" ? " (ASSN)" : "";
+      const dupTag = dup && r.floor_label ? ` — ${r.floor_label.replace(/^[A-Za-z.\s]+-/, "")}` : "";
+      return `${r.building_name} — ${r.room_number}${catTag}${dupTag}`;
+    },
   );
 }
 
@@ -1202,6 +1221,7 @@ async function loadRoom() {
   }
   state.dashboard = data;
   renderDashboard();
+  if ($("roomPickerCard")) $("roomPickerCard").hidden = true;
 }
 
 function stopQrTimer() {
@@ -1218,8 +1238,13 @@ function renderDashboard() {
 
   const meta = d.meta || {};
   $("roomTitle").textContent = `${meta.building_name || "—"} — ${t("Room")} ${meta.room_number || "—"}`;
-  $("roomMeta").textContent =
-    `${meta.examination_name || "—"} · ${meta.exam_date || "—"} · ${meta.session_name || "—"} · EST ${meta.est_type || "—"}`;
+  const sessionHuman = window.EST_I18N?.formatSessionHuman?.({
+    exam_date: meta.exam_date,
+    session_name: meta.session_name,
+    session_code: meta.session_code,
+    est_type: meta.est_type,
+  }) || `${meta.exam_date || "—"} · ${meta.session_name || "—"}`;
+  $("roomMeta").textContent = sessionHuman;
 
   const att = d.attendance_session;
   const badge = $("attendanceBadge");
@@ -1292,9 +1317,9 @@ function renderRoster(roster) {
               ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">${escapeHtml(t("Approve"))}</button>
                 <button class="btn small danger" data-action="reject" data-id="${p.record_id}">${escapeHtml(t("Reject"))}</button>` : ""}
               ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">${escapeHtml(t("Manual Entry"))}</button>` : ""}
-              ${canDepart ? `<button class="btn small ${isDeparted ? "secondary" : "ghost"}" data-action="${isDeparted ? "undo-depart" : "depart"}" data-proctor="${p.proctor_id}">${escapeHtml(t(isDeparted ? "Undo Depart" : "Depart ✓"))}</button>` : ""}
+              ${canDepart ? `<button class="btn small ${isDeparted ? "secondary" : "teal"}" data-action="${isDeparted ? "undo-depart" : "depart"}" data-proctor="${p.proctor_id}">${escapeHtml(t(isDeparted ? "Undo Depart" : "Depart ✓"))}</button>` : ""}
               ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">${escapeHtml(t("Request Replacement"))}</button>` : ""}
-              ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">${escapeHtml(t("Excuse & Replace"))}</button>` : ""}
+              ${canExcuse ? `<button class="btn small ghost danger-outline" data-action="excuse" data-assignment="${p.assignment_id}">${escapeHtml(t("Excuse & Replace"))}</button>` : ""}
             </div>
           </td>
         </tr>`;
@@ -1570,7 +1595,7 @@ function renderBoard() {
   const totals = d.totals || {};
   const scopeName = scope.label || "";
   $("boardScope").textContent = scopeName
-    ? `${scopeName} — Full scope: ${scope.room_count} rooms${scope.building_count ? ` across ${scope.building_count} buildings` : ""}`
+    ? `${scopeName} — ${scope.room_count} ${t("Rooms")}${scope.building_count ? ` (${scope.building_count})` : ""}`
     : "—";
   if (scopeName) $("userRole").textContent = scopeName;
   $("boardSummary").innerHTML = [
@@ -1631,13 +1656,15 @@ function renderBoard() {
           const tone = room.attendance_status === "OPEN" ? "ok" : room.attendance_status === "CLOSED" ? "bad" : "warn";
           const label = t(room.attendance_status === "OPEN" ? "Open" : room.attendance_status === "CLOSED" ? "Closed" : "Not Started");
           const isControl = room.room_category === "CONTROL_ROOM";
+          const isAssn = room.room_category === "ASSN_ROOM";
           const action = t(room.qr_open ? "Show QR" : room.can_manage ? "Start Attendance" : "View Room");
+          const roomTag = isControl ? t("Control Room") : isAssn ? "ASSN" : t("Exam Room");
           return `<article class="room-card${isControl ? " control" : ""}" data-room="${room.room_id}" tabindex="0" role="button" aria-label="${escapeHtml(t("Room"))} ${escapeHtml(room.room_number)}">
             <header>
               <div class="room-name">${escapeHtml(room.room_number)}</div>
               <span class="badge ${tone}">${label}</span>
             </header>
-            <div class="room-sub">${escapeHtml(room.floor_label || t("Room"))}${isControl ? ` • ${escapeHtml(t("Control Room"))}` : ""}</div>
+            <div class="room-sub">${escapeHtml(roomTag)}</div>
             <div class="room-sub">${room.senior_name ? `${escapeHtml(t("Senior"))}: ${escapeHtml(room.senior_name)}` : escapeHtml(t("No Senior assigned"))}</div>
             <div class="room-stats">
               <span>${Number(room.assigned) || 0} ${escapeHtml(t("Assigned"))}</span>
@@ -1820,7 +1847,7 @@ function renderQr(qr, isOpen) {
 
   const expires = new Date(qr.expires_at).getTime();
   if (expires - Date.now() > 86400 * 1000) {
-    $("qrCountdown").textContent = "Open (until closed or refreshed)";
+    $("qrCountdown").textContent = t("Open (until closed or refreshed)");
     return;
   }
   const tick = () => {
@@ -1971,15 +1998,20 @@ async function loadReplacements() {
   container.innerHTML = requests
     .map((r) => {
       const tone = r.status === "PENDING" ? "warn" : r.status === "APPROVED_ASSIGNED" ? "ok" : "bad";
+      const statusLabel = r.status === "PENDING"
+        ? (window.EST_I18N?.getLang?.() === "ar" ? "بانتظار الاعتماد" : "Pending")
+        : r.status === "APPROVED_ASSIGNED"
+          ? (window.EST_I18N?.getLang?.() === "ar" ? "تم التعيين" : "Assigned")
+          : t(r.status);
       return `
         <div class="list-item">
           <div>
-            <div class="title">${escapeHtml(r.missing_proctor_name)} → ${escapeHtml(r.replacement_proctor_name || "Awaiting Replacement")}</div>
+            <div class="title">${escapeHtml(r.missing_proctor_name)} → ${escapeHtml(r.replacement_proctor_name || t("Awaiting Replacement"))}</div>
             <div class="sub">${escapeHtml(r.exam_date)} · ${escapeHtml(r.session_name || "")} · ${escapeHtml(r.building_name)} — ${escapeHtml(r.room_number)}</div>
-            <div class="sub">Reason: ${escapeHtml(r.reason)} · ${escapeHtml(fmtTime(r.created_at))}</div>
+            <div class="sub">${escapeHtml(t("Reason"))}: ${escapeHtml(r.reason)} · ${escapeHtml(fmtTime(r.created_at))}</div>
           </div>
           <div class="actions">
-            <span class="badge ${tone}">${escapeHtml(r.status)}</span>
+            <span class="badge ${tone}">${escapeHtml(statusLabel)}</span>
             ${
               isAdmin && r.status === "PENDING"
                 ? `<select data-replacement-for="${r.id}" style="max-width:240px">
@@ -2006,23 +2038,85 @@ async function loadReport() {
 
   const data = await api(`/api/reports?${params.toString()}`);
   state.reportRows = data.rows || [];
-  $("reportSummary").textContent = `${data.title} — ${data.row_count} records`;
+  const countUnit = window.EST_I18N?.getLang?.() === "ar" ? "سجل" : "records";
+  $("reportSummary").textContent = `${t(data.title)} — ${data.row_count} ${countUnit}`;
   renderReportTable(state.reportRows.slice(0, 100));
+}
+
+const REPORT_COL_AR = {
+  "Examination": "الدورة",
+  "Date": "التاريخ",
+  "Session": "الجلسة",
+  "Building": "المبنى",
+  "Room": "القاعة",
+  "Senior Proctor": "السينيور",
+  "Proctor Name": "اسم المراقب",
+  "Employee ID": "الكود الوظيفي",
+  "Attendance Status": "حالة الحضور",
+  "Request Timestamp": "وقت الطلب",
+  "Approval Timestamp": "وقت الحضور",
+  "Departure Status": "حالة الانصراف",
+  "Departure Timestamp": "وقت الانصراف",
+  "Approval Method": "طريقة التسجيل",
+  "Notes": "ملاحظات",
+  "Missing Proctor": "المراقب الغائب",
+  "Replacement Proctor": "البديل",
+  "Reason": "السبب",
+  "Status": "الحالة",
+  "Requested At": "وقت الطلب",
+  "Resolved At": "وقت الاعتماد",
+  "Resolution Notes": "ملاحظات الاعتماد",
+  "Timestamp": "التوقيت",
+  "Actor Role": "الدور",
+  "Actor": "المستخدم",
+  "Action": "الإجراء",
+  "Entity": "العنصر",
+  "Entity ID": "المعرّف",
+  "IP Address": "IP",
+  "Details": "التفاصيل",
+};
+
+const REPORT_VAL_AR = {
+  NOT_REQUESTED: "لم يسجل",
+  PENDING_APPROVAL: "بانتظار الموافقة",
+  PRESENT_APPROVED: "حاضر",
+  MANUALLY_ADDED_APPROVED: "إدخال يدوي",
+  REJECTED: "مرفوض",
+  ABSENT: "غائب",
+  NOT_DEPARTED: "لم ينصرف",
+  DEPARTED: "انصرف",
+  MANUAL_SENIOR_ENTRY: "إدخال يدوي",
+  QR_SELF_CHECKIN: "مسح QR",
+  SENIOR_BOARD: "لوحة السينيور",
+  APPROVED_ASSIGNED: "تم التعيين",
+  PENDING: "معلّق",
+};
+
+function formatReportCell(col, val) {
+  if (val === null || val === undefined || val === "" || val === "-") return "—";
+  const isAr = window.EST_I18N?.getLang?.() === "ar";
+  if (col.includes("Timestamp") || col === "Timestamp" || col.endsWith(" At")) {
+    return fmtTime(val);
+  }
+  if (isAr && REPORT_VAL_AR[val]) return REPORT_VAL_AR[val];
+  return String(val);
 }
 
 function renderReportTable(rows) {
   const container = $("reportTable");
   if (!rows.length) {
-    container.innerHTML = `<div class="empty">No data available</div>`;
+    container.innerHTML = `<div class="empty">${escapeHtml(t("No data available"))}</div>`;
     return;
   }
-  const columns = Object.keys(rows[0]);
+  const isAr = window.EST_I18N?.getLang?.() === "ar";
+  const hiddenCols = new Set(["Examination", "Employee ID", "Request Timestamp"]);
+  const columns = Object.keys(rows[0]).filter((c) => !hiddenCols.has(c));
   container.innerHTML = `
     <table>
-      <thead><tr>${columns.map((c) => `<th>${escapeHtml(c)}</th>`).join("")}</tr></thead>
+      <thead><tr>${columns.map((c) => `<th>${escapeHtml(isAr ? (REPORT_COL_AR[c] || c) : c)}</th>`).join("")}</tr></thead>
       <tbody>
         ${rows
-          .map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(row[c] ?? "—")}</td>`).join("")}</tr>`)
+          .map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(formatReportCell(c, row[c]))}</td>`).join("")}</tr>`)
           .join("")}
       </tbody>
     </table>`;
@@ -2308,7 +2402,7 @@ function renderAccounts() {
                 </div>
               </td>
               <td class="mono nowrap" dir="ltr">${escapeHtml(s.username)}</td>
-              <td class="mono nowrap" dir="ltr">${escapeHtml(s.password)}</td>
+              <td class="mono nowrap" dir="ltr"><span class="masked-pass" data-pass="${escapeHtml(s.password)}">••••••••</span> <button type="button" class="btn small ghost" data-reveal-pass="1">${escapeHtml(window.EST_I18N?.getLang?.() === "ar" ? "إظهار" : "Show")}</button></td>
               <td class="mono nowrap phone-cell" dir="ltr">${escapeHtml(phone || "—")}</td>
               <td>
                 <div class="btn-row actions-compact">
@@ -2332,7 +2426,7 @@ function renderAccounts() {
               <div class="account-meta">
                 <span class="meta-pill">Head: <strong>${escapeHtml(g.head_name)}</strong></span>
                 <span class="meta-pill">User: <span class="mono nowrap" dir="ltr">${escapeHtml(g.head_username)}</span></span>
-                <span class="meta-pill">Pass: <span class="mono nowrap" dir="ltr">${escapeHtml(g.default_password)}</span></span>
+                <span class="meta-pill">Pass: <span class="mono nowrap masked-pass" dir="ltr" data-pass="${escapeHtml(g.default_password)}">••••••••</span> <button type="button" class="btn small ghost" data-reveal-pass="1">${escapeHtml(window.EST_I18N?.getLang?.() === "ar" ? "إظهار" : "Show")}</button></span>
                 ${headPhone ? `<span class="meta-pill">Mobile: <span class="mono nowrap" dir="ltr">${escapeHtml(formatPhoneDisplay(headPhone))}</span></span>` : ""}
               </div>
               <div class="notice" style="margin-top:6px">Control Room: <strong>${escapeHtml(ctrlText)}</strong></div>
@@ -2462,8 +2556,15 @@ async function loadPrintSheets(examinationId = null, opts = {}) {
   const ps = ensurePsState();
   const targetId = examinationId || state.activeExamId || ps.roundId || "";
   const qs = targetId ? `?examination_id=${encodeURIComponent(targetId)}` : "";
-  const data = await api(`/api/print-sheets${qs}`);
-  state.printSheets = data;
+  try {
+    const data = await api(`/api/print-sheets${qs}`);
+    state.printSheets = data;
+  } catch (err) {
+    $("printSheetsWrapper").innerHTML = `<div class="card"><div class="alert">${escapeHtml(err.message || "Unable to load paper sheets")}</div><button type="button" class="btn secondary" id="psRetryBtn">${escapeHtml(t("Refresh"))}</button></div>`;
+    $("psRetryBtn")?.addEventListener("click", () => loadPrintSheets(examinationId, opts).catch(() => {}));
+    return;
+  }
+  const data = state.printSheets;
   ps.rounds = data.rounds || [];
   ps.roundId = data.selected_round_id || null;
   if (ps.roundId) {
@@ -3099,6 +3200,43 @@ async function deletePsRow(assignmentId, name) {
     toast(err.message, "error");
   }
 }
+
+async function downloadExcelTemplate() {
+  if (typeof XLSX === "undefined") {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "/assets/xlsx.mini.min.js";
+      s.onload = resolve;
+      s.onerror = () => reject(new Error("Unable to load Excel library"));
+      document.head.appendChild(s);
+    });
+  }
+  const rows = [
+    ["Center: Smart Village Building B", "", "", "", "", ""],
+    ["Date: 11-12-2026", "", "", "", "", ""],
+    ["EST Type: 1", "", "", "", "", ""],
+    ["No.", "Full Name", "Role", "Mobile", "Affiliation", "Room"],
+    [1, "Ahmed Mohamed Ali", "Senior", "01001234567", "IP", "1st Floor"],
+    [2, "Sara Hassan Mahmoud", "Proctor", "01119876543", "EP", "B104"],
+  ];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  XLSX.utils.book_append_sheet(wb, ws, "1st Floor");
+  XLSX.writeFile(wb, "EST_Proctors_Import_Template.xlsx");
+}
+
+document.addEventListener("click", (e) => {
+  const revealBtn = e.target.closest("[data-reveal-pass]");
+  if (!revealBtn) return;
+  const span = revealBtn.previousElementSibling;
+  if (!span || !span.dataset.pass) return;
+  const showing = span.dataset.shown === "1";
+  span.textContent = showing ? "••••••••" : span.dataset.pass;
+  span.dataset.shown = showing ? "0" : "1";
+  revealBtn.textContent = showing
+    ? (window.EST_I18N?.getLang?.() === "ar" ? "إظهار" : "Show")
+    : (window.EST_I18N?.getLang?.() === "ar" ? "إخفاء" : "Hide");
+});
 
 window.addEventListener("est:langchange", () => {
   if (state.board) renderBoard();

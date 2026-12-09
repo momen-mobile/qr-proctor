@@ -14,6 +14,7 @@ export async function onRequestGet({ request, env }) {
     const sql = getSql(env);
     const user = await requireUser(request, sql);
     const url = new URL(request.url);
+    const examIdParam = Number(url.searchParams.get("examination_id")) || null;
     const status = String(url.searchParams.get("status") || "").toUpperCase();
     const statusFilter = ["PENDING", "APPROVED_ASSIGNED", "REJECTED", "CANCELLED"].includes(status)
       ? status
@@ -43,6 +44,7 @@ export async function onRequestGet({ request, env }) {
               AND sra.is_active = TRUE
           )
           AND (${statusFilter}::text IS NULL OR rr.status = ${statusFilter}::text)
+          AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         ORDER BY rr.created_at DESC
         LIMIT 500
       `;
@@ -62,6 +64,7 @@ export async function onRequestGet({ request, env }) {
         JOIN proctors mp ON mp.id = rr.missing_proctor_id
         LEFT JOIN proctors rp ON rp.id = rr.replacement_proctor_id
         WHERE (${statusFilter}::text IS NULL OR rr.status = ${statusFilter}::text)
+          AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         ORDER BY rr.created_at DESC
         LIMIT 500
       `;

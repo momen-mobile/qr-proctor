@@ -11,6 +11,7 @@ export async function onRequestGet({ request, env }) {
     if (!REPORT_TYPES[type]) return jsonResponse({ error: "Unknown report type" }, 400);
 
     const filters = {
+      examination_id: url.searchParams.get("examination_id"),
       session_id: url.searchParams.get("session_id"),
       building_id: url.searchParams.get("building_id"),
       room_id: url.searchParams.get("room_id"),

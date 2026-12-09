@@ -34,6 +34,7 @@ const state = {
   refreshInFlight: false,
   reportRows: [],
   accounts: null,
+  activeExamId: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -444,6 +445,10 @@ function bindEvents() {
     tab.addEventListener("click", () => activateTab(tab.dataset.tab));
   });
 
+  $("globalRoundSelect")?.addEventListener("change", (e) => {
+    switchGlobalRound(Number(e.target.value || 0) || null).catch((err) => toast(err.message, "error"));
+  });
+
   $("loadRoomBtn").addEventListener("click", () => loadRoom().catch((err) => toast(err.message, "error")));
   $("boardRefreshBtn").addEventListener("click", () => loadBoard());
   $("boardPrintBtn").addEventListener("click", () => printBoardQr());
@@ -668,7 +673,7 @@ function bindEvents() {
       $("psRoundSelect").addEventListener("change", (e) => {
         const rid = Number(e.target.value || 0) || null;
         ensurePsState().sheetKey = "ALL";
-        loadPrintSheets(rid).catch((err) => toast(err.message, "error"));
+        switchGlobalRound(rid, { fromPrintSheets: true }).catch((err) => toast(err.message, "error"));
       });
     }
     if ($("psAddRoundBtn")) {
@@ -1018,9 +1023,63 @@ function formatSessionLabel(s) {
   return hasRealDate ? `${s.exam_date} — ${clean}` : clean;
 }
 
-async function loadLookups() {
-  const data = await api("/api/lookups");
+async function switchGlobalRound(examId, { fromPrintSheets = false } = {}) {
+  state.activeExamId = Number(examId) || null;
+  state.dashboard = null;
+  state.board = null;
+  state.accounts = null;
+  state.reportRows = [];
+  if ($("roomPanel")) $("roomPanel").hidden = true;
+  if ($("reportTable")) $("reportTable").innerHTML = "";
+  if ($("reportSummary")) $("reportSummary").textContent = "";
+  if ($("globalRoundSelect") && state.activeExamId) {
+    $("globalRoundSelect").value = String(state.activeExamId);
+  }
+  if (state.printSheets) {
+    ensurePsState().roundId = state.activeExamId;
+    ensurePsState().sheetKey = "ALL";
+  }
+
+  await loadLookups(state.activeExamId);
+
+  const activePanel = document.querySelector(".panel.active")?.id || "panel-board";
+  if (activePanel === "panel-board") {
+    await loadBoard();
+  } else if (activePanel === "panel-replacements") {
+    await loadReplacements();
+  } else if (activePanel === "panel-accounts") {
+    await loadAccounts();
+  } else if (activePanel === "panel-print-sheets" || fromPrintSheets) {
+    await loadPrintSheets(state.activeExamId);
+  }
+}
+
+async function loadLookups(examId = state.activeExamId) {
+  let targetExamId = Number(examId) || null;
+  let data;
+  if (!targetExamId) {
+    data = await api("/api/lookups");
+    const exams = data.examinations || [];
+    const defExam =
+      exams.find((ex) => ex.status === "ACTIVE") ||
+      exams.find((ex) => ex.code === "EST-DEC-2026") ||
+      exams[0];
+    if (defExam) {
+      targetExamId = defExam.id;
+      state.activeExamId = targetExamId;
+      data = await api(`/api/lookups?examination_id=${encodeURIComponent(targetExamId)}`);
+    }
+  } else {
+    data = await api(`/api/lookups?examination_id=${encodeURIComponent(targetExamId)}`);
+  }
   state.lookups = data;
+
+  if ($("globalRoundSelect") && data.examinations?.length) {
+    $("globalRoundSelect").innerHTML = data.examinations
+      .map((ex) => `<option value="${ex.id}">${escapeHtml(ex.round_label || ex.name)}</option>`)
+      .join("");
+    if (state.activeExamId) $("globalRoundSelect").value = String(state.activeExamId);
+  }
 
   fillSelect($("sessionSelect"), data.sessions, (s) => s.id, formatSessionLabel);
   fillSelect($("boardSession"), data.sessions, (s) => s.id, formatSessionLabel);
@@ -1037,11 +1096,9 @@ async function loadLookups() {
   fillSelect($("accountsBuilding"), data.buildings, (b) => b.id, (b) => `${b.name}${b.head_of_building_name ? ` — ${b.head_of_building_name}` : ""}`, "All Buildings & Heads");
   fillSelect($("accountsSession"), data.sessions, (s) => s.id, formatSessionLabel, "All Sessions");
   if ($("importExamCode") && data.examinations?.length) {
-    const prevCode = $("importExamCode").value;
+    const activeEx = data.examinations.find((ex) => ex.id === state.activeExamId) || data.examinations[0];
     fillSelect($("importExamCode"), data.examinations, (ex) => ex.code, (ex) => `${ex.name} (${ex.code})`);
-    if (prevCode && data.examinations.some((ex) => ex.code === prevCode)) {
-      $("importExamCode").value = prevCode;
-    }
+    if (activeEx) $("importExamCode").value = activeEx.code;
   }
   if ($("cloneSourceRound") && data.examinations?.length) {
     const prevSrc = $("cloneSourceRound").value;
@@ -1456,7 +1513,12 @@ function downloadRoomQr() {
 async function loadBoard(options = {}) {
   const sessionId = Number($("boardSession").value || 0);
   if (!sessionId) {
-    $("boardGrid").innerHTML = '<div class="empty">No sessions available</div>';
+    state.board = null;
+    if ($("boardScope")) $("boardScope").textContent = "—";
+    if ($("boardSummary")) $("boardSummary").innerHTML = "";
+    if ($("boardEmpty")) $("boardEmpty").hidden = true;
+    if ($("boardBuilding")) $("boardBuilding").innerHTML = '<option value="">All Buildings</option>';
+    $("boardGrid").innerHTML = '<div class="empty">No sessions in this exam round yet</div>';
     return;
   }
   if (!options.silent) {
@@ -1892,7 +1954,8 @@ async function closeAttendance() {
 
 async function loadReplacements() {
   if (!$("replacementsList")) return;
-  const data = await api("/api/replacements");
+  const qs = state.activeExamId ? `?examination_id=${encodeURIComponent(state.activeExamId)}` : "";
+  const data = await api(`/api/replacements${qs}`);
   const requests = data.requests || [];
   const container = $("replacementsList");
   if (!requests.length) {
@@ -1935,6 +1998,7 @@ async function loadReplacements() {
 async function loadReport() {
   const params = new URLSearchParams();
   params.set("type", $("reportType").value);
+  if (state.activeExamId) params.set("examination_id", state.activeExamId);
   if ($("reportSession").value) params.set("session_id", $("reportSession").value);
   if ($("reportBuilding").value) params.set("building_id", $("reportBuilding").value);
   if ($("reportRoom").value) params.set("room_id", $("reportRoom").value);
@@ -1967,6 +2031,7 @@ function renderReportTable(rows) {
 async function downloadReport() {
   const params = new URLSearchParams();
   params.set("type", $("reportType").value);
+  if (state.activeExamId) params.set("examination_id", state.activeExamId);
   if ($("reportSession").value) params.set("session_id", $("reportSession").value);
   if ($("reportBuilding").value) params.set("building_id", $("reportBuilding").value);
   if ($("reportRoom").value) params.set("room_id", $("reportRoom").value);
@@ -2037,7 +2102,8 @@ async function loadBatches() {
 async function loadAccounts() {
   if (!$("accountsContent")) return;
   $("accountsContent").innerHTML = `<div class="card">${loaderHtml("Loading Heads & Seniors...")}</div>`;
-  const data = await api("/api/accounts");
+  const qs = state.activeExamId ? `?examination_id=${encodeURIComponent(state.activeExamId)}` : "";
+  const data = await api(`/api/accounts${qs}`);
   state.accounts = data;
   renderAccounts();
 }
@@ -2394,12 +2460,18 @@ async function loadPrintSheets(examinationId = null, opts = {}) {
     $("printSheetsWrapper").innerHTML = loaderHtml("Loading paper register sheets from database...");
   }
   const ps = ensurePsState();
-  const targetId = examinationId || ps.roundId || "";
+  const targetId = examinationId || state.activeExamId || ps.roundId || "";
   const qs = targetId ? `?examination_id=${encodeURIComponent(targetId)}` : "";
   const data = await api(`/api/print-sheets${qs}`);
   state.printSheets = data;
   ps.rounds = data.rounds || [];
   ps.roundId = data.selected_round_id || null;
+  if (ps.roundId) {
+    state.activeExamId = ps.roundId;
+    if ($("globalRoundSelect") && [...$("globalRoundSelect").options].some((o) => o.value === String(ps.roundId))) {
+      $("globalRoundSelect").value = String(ps.roundId);
+    }
+  }
 
   if ($("psRoundSelect")) {
     $("psRoundSelect").innerHTML = ps.rounds

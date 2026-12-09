@@ -5,12 +5,14 @@ export async function onRequestGet({ request, env }) {
   try {
     const sql = getSql(env);
     const user = await requireUser(request, sql);
+    const url = new URL(request.url);
+    const examIdParam = Number(url.searchParams.get("examination_id")) || null;
 
     const examinations = await sql`
       SELECT id, code, name, round_label, start_date::text AS start_date,
              end_date::text AS end_date, status
       FROM examinations
-      ORDER BY start_date DESC, id DESC
+      ORDER BY start_date ASC, id ASC
     `;
 
     let sessions;
@@ -23,7 +25,8 @@ export async function onRequestGet({ request, env }) {
         FROM examination_sessions es
         JOIN examinations ex ON ex.id = es.examination_id
         LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
-        WHERE EXISTS (
+        WHERE (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
+          AND EXISTS (
           SELECT 1 FROM senior_room_assignments sra
           WHERE sra.session_id = es.id
             AND sra.senior_proctor_id = ${user.senior_proctor_id}
@@ -42,6 +45,7 @@ export async function onRequestGet({ request, env }) {
         FROM examination_sessions es
         JOIN examinations ex ON ex.id = es.examination_id
         LEFT JOIN proctor_assignments pa ON pa.session_id = es.id
+        WHERE (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         GROUP BY es.id, ex.name
         HAVING COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') > 0
         ORDER BY COUNT(pa.id) FILTER (WHERE pa.status = 'ACTIVE') DESC, es.exam_date ASC, es.id ASC
@@ -55,7 +59,13 @@ export async function onRequestGet({ request, env }) {
                COUNT(r.id) FILTER (WHERE r.is_active = TRUE)::int AS room_count
         FROM buildings b
         JOIN rooms r ON r.building_id = b.id
-        WHERE b.is_active = TRUE AND EXISTS (
+        WHERE b.is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR EXISTS (
+            SELECT 1 FROM proctor_assignments pa2
+            JOIN examination_sessions es2 ON es2.id = pa2.session_id
+            WHERE pa2.building_id = b.id AND pa2.status = 'ACTIVE' AND es2.examination_id = ${examIdParam}::int
+          ))
+          AND EXISTS (
           SELECT 1 FROM senior_room_assignments sra
           WHERE sra.room_id = r.id
             AND sra.senior_proctor_id = ${user.senior_proctor_id}
@@ -71,6 +81,11 @@ export async function onRequestGet({ request, env }) {
         FROM buildings b
         LEFT JOIN rooms r ON r.building_id = b.id
         WHERE b.is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR EXISTS (
+            SELECT 1 FROM proctor_assignments pa2
+            JOIN examination_sessions es2 ON es2.id = pa2.session_id
+            WHERE pa2.building_id = b.id AND pa2.status = 'ACTIVE' AND es2.examination_id = ${examIdParam}::int
+          ))
         GROUP BY b.id
         ORDER BY b.name
       `;
@@ -94,6 +109,11 @@ export async function onRequestGet({ request, env }) {
             WHERE senior_proctor_id = ${user.senior_proctor_id} AND is_active = TRUE
           ) sra ON sra.room_id = r.id
           WHERE r.is_active = TRUE
+            AND (${examIdParam}::int IS NULL OR EXISTS (
+              SELECT 1 FROM proctor_assignments pa2
+              JOIN examination_sessions es2 ON es2.id = pa2.session_id
+              WHERE pa2.room_id = r.id AND pa2.status = 'ACTIVE' AND es2.examination_id = ${examIdParam}::int
+            ))
           GROUP BY r.id, b.name
           ORDER BY b.name, r.room_number
         `;
@@ -107,6 +127,11 @@ export async function onRequestGet({ request, env }) {
         JOIN buildings b ON b.id = r.building_id
         LEFT JOIN proctor_assignments pa ON pa.room_id = r.id
         WHERE r.is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR EXISTS (
+            SELECT 1 FROM proctor_assignments pa2
+            JOIN examination_sessions es2 ON es2.id = pa2.session_id
+            WHERE pa2.room_id = r.id AND pa2.status = 'ACTIVE' AND es2.examination_id = ${examIdParam}::int
+          ))
         GROUP BY r.id, b.name
         ORDER BY b.name, r.room_number
       `;
@@ -129,6 +154,11 @@ export async function onRequestGet({ request, env }) {
         FROM senior_proctors sp
         LEFT JOIN users u ON u.id = sp.user_id
         WHERE sp.is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR EXISTS (
+            SELECT 1 FROM senior_room_assignments sra2
+            JOIN examination_sessions es2 ON es2.id = sra2.session_id
+            WHERE sra2.senior_proctor_id = sp.id AND sra2.is_active = TRUE AND es2.examination_id = ${examIdParam}::int
+          ))
         ORDER BY sp.full_name
       `;
     }
@@ -145,7 +175,9 @@ export async function onRequestGet({ request, env }) {
          AND sra.room_id = pa.room_id
          AND sra.senior_proctor_id = ${user.senior_proctor_id}
          AND sra.is_active = TRUE
+        JOIN examination_sessions es ON es.id = pa.session_id
         WHERE p.is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         ORDER BY p.full_name
       `;
     } else {
@@ -154,6 +186,11 @@ export async function onRequestGet({ request, env }) {
                default_role_type, affiliation_type
         FROM proctors
         WHERE is_active = TRUE
+          AND (${examIdParam}::int IS NULL OR EXISTS (
+            SELECT 1 FROM proctor_assignments pa2
+            JOIN examination_sessions es2 ON es2.id = pa2.session_id
+            WHERE pa2.proctor_id = proctors.id AND pa2.status = 'ACTIVE' AND es2.examination_id = ${examIdParam}::int
+          ))
         ORDER BY full_name
       `;
     }
@@ -161,18 +198,23 @@ export async function onRequestGet({ request, env }) {
     const seniorAssignments =
       user.role === "SENIOR" && user.senior_proctor_id
         ? await sql`
-            SELECT session_id, room_id
-            FROM senior_room_assignments
-            WHERE senior_proctor_id = ${user.senior_proctor_id} AND is_active = TRUE
+            SELECT sra.session_id, sra.room_id
+            FROM senior_room_assignments sra
+            JOIN examination_sessions es ON es.id = sra.session_id
+            WHERE sra.senior_proctor_id = ${user.senior_proctor_id}
+              AND sra.is_active = TRUE
+              AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
           `
         : [];
 
     const sessionRooms =
       user.role === "ADMIN"
         ? await sql`
-            SELECT DISTINCT session_id, room_id
-            FROM proctor_assignments
-            WHERE status = 'ACTIVE'
+            SELECT DISTINCT pa.session_id, pa.room_id
+            FROM proctor_assignments pa
+            JOIN examination_sessions es ON es.id = pa.session_id
+            WHERE pa.status = 'ACTIVE'
+              AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
           `
         : [];
 

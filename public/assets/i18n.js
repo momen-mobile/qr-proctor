@@ -175,6 +175,7 @@
     "No import batches": "لا توجد عمليات",
 
     // Print Paper Sheets toolbar
+    "Exam Round": "الدورة الاختبارية",
     "➕ Add Proctor": "➕ إضافة فرد",
     "Add Proctor": "إضافة فرد",
     "🔄 Refresh DB": "🔄 تحديث DB",

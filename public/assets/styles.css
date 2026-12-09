@@ -161,6 +161,16 @@ select:focus {
 .topbar small { color: #b8c7d9; display: block; font-size: 12px; }
 .userbox { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
 .userbox .role { background: rgba(255,255,255,.15); padding: 4px 11px; border-radius: 999px; font-weight: 700; }
+.global-round-bar {
+  display: flex; align-items: center; gap: 8px;
+  background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .22);
+  border-radius: 10px; padding: 5px 10px;
+}
+.global-round-bar label { font-size: 12px; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+.global-round-bar select {
+  background: #0f172a; color: #fff; border: 1px solid rgba(255, 255, 255, .25);
+  border-radius: 7px; padding: 5px 10px; font-size: 13px; font-weight: 700; min-width: 190px;
+}
 .tabs {
   display: flex; gap: 8px; padding: 10px 20px; background: rgba(255,255,255,.94);
   backdrop-filter: blur(8px);

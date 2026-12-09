@@ -6,11 +6,18 @@ export async function onRequestGet({ request, env }) {
   try {
     const sql = getSql(env);
     await requireUser(request, sql, { roles: ["ADMIN"] });
+    const url = new URL(request.url);
+    const examIdParam = Number(url.searchParams.get("examination_id")) || null;
 
     const buildings = await sql`
       SELECT id, code, name, head_of_building_name
       FROM buildings
       WHERE is_active = TRUE
+        AND (${examIdParam}::int IS NULL OR EXISTS (
+          SELECT 1 FROM proctor_assignments pa
+          JOIN examination_sessions es ON es.id = pa.session_id
+          WHERE pa.building_id = buildings.id AND pa.status = 'ACTIVE' AND es.examination_id = ${examIdParam}::int
+        ))
       ORDER BY name ASC
     `;
 
@@ -22,7 +29,9 @@ export async function onRequestGet({ request, env }) {
         AND r.room_category = 'CONTROL_ROOM'
         AND EXISTS (
           SELECT 1 FROM proctor_assignments pa
+          JOIN examination_sessions es ON es.id = pa.session_id
           WHERE pa.room_id = r.id AND pa.status = 'ACTIVE'
+            AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
         )
       ORDER BY r.building_id, r.room_number, r.id ASC
     `;
@@ -56,6 +65,7 @@ export async function onRequestGet({ request, env }) {
         ORDER BY q1.issued_at DESC LIMIT 1
       ) q ON TRUE
       WHERE sra.is_active = TRUE AND sp.is_active = TRUE AND r.is_active = TRUE AND b.is_active = TRUE
+        AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
       ORDER BY sp.id, es.id, r.id, b.name ASC, sp.is_head_of_building DESC, sp.full_name ASC, es.exam_date DESC, r.room_number ASC
     `;
 
@@ -66,11 +76,13 @@ export async function onRequestGet({ request, env }) {
       JOIN users u ON u.id = sp.user_id
       WHERE sp.is_active = TRUE
         AND (
-          EXISTS (SELECT 1 FROM buildings b WHERE b.is_active = TRUE AND b.head_senior_proctor_id = sp.id)
+          (${examIdParam}::int IS NULL AND EXISTS (SELECT 1 FROM buildings b WHERE b.is_active = TRUE AND b.head_senior_proctor_id = sp.id))
           OR EXISTS (
             SELECT 1 FROM senior_room_assignments sra
+            JOIN examination_sessions es ON es.id = sra.session_id
             JOIN proctor_assignments pa ON pa.session_id = sra.session_id AND pa.room_id = sra.room_id AND pa.status = 'ACTIVE'
             WHERE sra.senior_proctor_id = sp.id AND sra.is_active = TRUE
+              AND (${examIdParam}::int IS NULL OR es.examination_id = ${examIdParam}::int)
           )
         )
       ORDER BY sp.full_name ASC

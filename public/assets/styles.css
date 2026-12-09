@@ -821,6 +821,28 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
   color: #991b1b;
   border: 1px solid #fca5a5;
 }
+.ps-time-live {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+.ps-time-live.present {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+.ps-time-live.absent {
+  background: #fef2f2;
+  color: #991b1b;
+  border: 1px solid #fecaca;
+}
+.ps-time-print-only { display: none; }
+@media print {
+  .ps-time-print-only { display: inline; }
+}
 @keyframes modalPop {
   from { opacity: 0; transform: translateY(10px) scale(.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }

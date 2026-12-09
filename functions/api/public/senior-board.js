@@ -127,7 +127,7 @@ export async function onRequestGet({ request, env }) {
         SELECT pa.id AS assignment_id, pa.room_id, pa.role_in_room, pa.affiliation_type,
                p.id AS proctor_id, p.full_name, p.mobile_normalized, p.mobile_secondary,
                COALESCE(ar.status, 'NOT_CHECKED_IN') AS attendance_status,
-               ar.request_timestamp::text AS requested_at
+               COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time
         FROM proctor_assignments pa
         JOIN proctors p ON p.id = pa.proctor_id
         LEFT JOIN attendance_records ar ON ar.session_id = pa.session_id AND ar.proctor_id = pa.proctor_id
@@ -310,6 +310,7 @@ export async function onRequestPost({ request, env }) {
             assignment_id = EXCLUDED.assignment_id,
             status = EXCLUDED.status,
             approval_method = EXCLUDED.approval_method,
+            request_timestamp = COALESCE(attendance_records.request_timestamp, NOW()),
             approved_by_user_id = EXCLUDED.approved_by_user_id,
             approving_senior_id = EXCLUDED.approving_senior_id,
             approval_timestamp = NOW()

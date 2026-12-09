@@ -72,7 +72,8 @@ export async function onRequestGet({ request, env }) {
              pa.role_in_room AS ptype,
              COALESCE(p.mobile_normalized, p.mobile_raw, '') AS mobile,
              COALESCE(pa.affiliation_type, p.affiliation_type, '') AS ipep,
-             COALESCE(ar.status, 'NOT_REQUESTED') AS attendance_status
+             COALESCE(ar.status, 'NOT_REQUESTED') AS attendance_status,
+             COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time
       FROM proctor_assignments pa
       JOIN proctors p ON p.id = pa.proctor_id
       JOIN rooms r ON r.id = pa.room_id
@@ -141,6 +142,7 @@ export async function onRequestGet({ request, env }) {
         ipep: r.ipep || "",
         room: r.room_number || "",
         attendance_status: r.attendance_status || "NOT_REQUESTED",
+        attendance_time: r.attendance_time || null,
       });
     }
 

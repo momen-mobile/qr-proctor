@@ -1217,7 +1217,7 @@ function renderRoster(roster) {
           <td data-label="${escapeHtml(t("Role"))}">${escapeHtml(p.role_in_room || "—")}</td>
           <td class="mono" dir="ltr" data-label="${escapeHtml(t("Mobile"))}">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
           <td data-label="${escapeHtml(t("Status"))}">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td data-label="${escapeHtml(t("Request Time"))}">${escapeHtml(fmtTime(p.request_timestamp))}</td>
+          <td data-label="${escapeHtml(t("Request Time"))}">${escapeHtml(fmtTime(p.approval_timestamp || p.request_timestamp))}</td>
           <td data-label="${escapeHtml(t("Actions"))}">
             <div class="actions">
               ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">${escapeHtml(t("Approve"))}</button>
@@ -2744,14 +2744,12 @@ function buildPaperRegisterPages(sheets) {
                     ? `<span class="ps-att-pill absent no-print">✗ Absent</span>`
                     : ""
               }<div class="sig-line"></div></td>
-              <td class="col-time">__ : __</td>
-              <td class="col-sig">${
-                row.attendance_status === "PRESENT_APPROVED" || row.attendance_status === "MANUALLY_ADDED_APPROVED"
-                  ? `<span class="ps-att-pill present no-print">✓ Present</span>`
-                  : row.attendance_status === "ABSENT"
-                    ? `<span class="ps-att-pill absent no-print">✗ Absent</span>`
-                    : ""
-              }<div class="sig-line"></div></td>
+              <td class="col-time">${
+                row.attendance_time && (row.attendance_status === "PRESENT_APPROVED" || row.attendance_status === "MANUALLY_ADDED_APPROVED" || row.attendance_status === "ABSENT")
+                  ? `<span class="ps-time-live ${row.attendance_status === "ABSENT" ? "absent" : "present"} no-print">${escapeHtml(new Date(row.attendance_time).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Cairo" }))}</span><span class="ps-time-print-only">__ : __</span>`
+                  : "__ : __"
+              }</td>
+              <td class="col-sig"><div class="sig-line"></div></td>
               <td class="col-time td-actions-anchor">
                 <div class="td-time-wrap">
                   <span>__ : __</span>

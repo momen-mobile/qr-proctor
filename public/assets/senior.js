@@ -40,6 +40,20 @@
     return `https://wa.me/${intl}`;
   }
 
+  function fmtShortTime(iso) {
+    if (!iso) return "";
+    try {
+      return new Date(iso).toLocaleTimeString("en-US", {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+        timeZone: "Africa/Cairo",
+      });
+    } catch {
+      return "";
+    }
+  }
+
   function statusInfo(status) {
     if (status === "PRESENT_APPROVED" || status === "MANUALLY_ADDED_APPROVED") {
       return { label: "Present ✓", cls: "ok", group: "APPROVED" };
@@ -269,7 +283,7 @@
                       </div>
                     </div>
                     <div class="senior-person-actions">
-                      <span class="badge ${st.cls}">${st.label}</span>
+                      <span class="badge ${st.cls}">${st.label}${person.attendance_time ? ` · ${esc(fmtShortTime(person.attendance_time))}` : ""}</span>
                       <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${isPresent ? "Undo" : "Present ✓"}</button>
                       <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${isAbsent ? "Undo" : "Absent"}</button>
                       ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Call</a>` : ""}

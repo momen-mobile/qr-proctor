@@ -74,11 +74,13 @@ test("getMyBoardState returns absent counts and excludes zero-proctor rooms", as
   assert.equal(board.rooms[0].absent, 1);
 });
 
-test("print-sheets.js queries attendance_status and supports Head cascade", () => {
+test("print-sheets.js queries attendance_status and supports Head cascade, positional insert, and reorder", () => {
   const src = fs.readFileSync(path.resolve("functions/api/print-sheets.js"), "utf8");
   assert.ok(src.includes("LEFT JOIN attendance_records ar ON ar.session_id = pa.session_id AND ar.proctor_id = pa.proctor_id"));
   assert.ok(src.includes("attendance_status: r.attendance_status || \"NOT_REQUESTED\""));
   assert.ok(src.includes("cascadeHeadNameUpdate"));
+  assert.ok(src.includes("insert_after_assignment_id"));
+  assert.ok(src.includes("reorder_assignment_ids"));
   assert.equal(typeof printSheetsGet, "function");
   assert.equal(typeof printSheetsPatch, "function");
 });

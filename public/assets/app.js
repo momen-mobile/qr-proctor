@@ -777,6 +777,90 @@ function bindEvents() {
         activateTab("import");
       }
     });
+
+    // Drag & Drop row reordering inside Print Paper Sheets
+    let dragState = null;
+    $("printSheetsWrapper").addEventListener("dragstart", (e) => {
+      const active = document.activeElement;
+      if (active && active.isContentEditable) {
+        e.preventDefault();
+        return;
+      }
+      const tr = e.target.closest("tr[data-assignment-id][data-sheet-key]");
+      if (!tr) return;
+      dragState = {
+        assignmentId: Number(tr.dataset.assignmentId),
+        sheetKey: tr.dataset.sheetKey,
+      };
+      tr.classList.add("dragging-row");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(dragState.assignmentId));
+      }
+    });
+    $("printSheetsWrapper").addEventListener("dragover", (e) => {
+      if (!dragState) return;
+      const tr = e.target.closest("tr[data-assignment-id][data-sheet-key]");
+      if (!tr || tr.dataset.sheetKey !== dragState.sheetKey) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      $("printSheetsWrapper").querySelectorAll("tr.drag-over-top, tr.drag-over-bottom").forEach((el) => {
+        el.classList.remove("drag-over-top", "drag-over-bottom");
+      });
+      const rect = tr.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      tr.classList.add(before ? "drag-over-top" : "drag-over-bottom");
+    });
+    $("printSheetsWrapper").addEventListener("dragleave", (e) => {
+      const tr = e.target.closest("tr[data-assignment-id]");
+      if (tr) tr.classList.remove("drag-over-top", "drag-over-bottom");
+    });
+    $("printSheetsWrapper").addEventListener("dragend", () => {
+      dragState = null;
+      $("printSheetsWrapper").querySelectorAll("tr.dragging-row, tr.drag-over-top, tr.drag-over-bottom").forEach((el) => {
+        el.classList.remove("dragging-row", "drag-over-top", "drag-over-bottom");
+      });
+    });
+    $("printSheetsWrapper").addEventListener("drop", async (e) => {
+      if (!dragState) return;
+      const tr = e.target.closest("tr[data-assignment-id][data-sheet-key]");
+      const { assignmentId, sheetKey } = dragState;
+      dragState = null;
+      if (!tr || tr.dataset.sheetKey !== sheetKey) return;
+      e.preventDefault();
+      const targetId = Number(tr.dataset.assignmentId);
+      if (!targetId || targetId === assignmentId) return;
+      const rect = tr.getBoundingClientRect();
+      const insertBefore = e.clientY < rect.top + rect.height / 2;
+
+      const sheet = (state.printSheets?.sheets || []).find((s) => s.key === sheetKey);
+      if (!sheet || !Array.isArray(sheet.rows)) return;
+      const fromIdx = sheet.rows.findIndex((r) => Number(r.assignment_id) === assignmentId);
+      if (fromIdx < 0) return;
+      const [moved] = sheet.rows.splice(fromIdx, 1);
+      let toIdx = sheet.rows.findIndex((r) => Number(r.assignment_id) === targetId);
+      if (toIdx < 0) return;
+      if (!insertBefore) toIdx += 1;
+      sheet.rows.splice(toIdx, 0, moved);
+      sheet.rows.forEach((r, idx) => { r.row_order = idx + 1; });
+
+      renderPrintWorkspace();
+      try {
+        await api("/api/print-sheets", {
+          method: "PATCH",
+          body: {
+            building_id: sheet.building_id,
+            session_id: sheet.session_id,
+            sheet_name: sheet.sheet_name,
+            reorder_assignment_ids: sheet.rows.map((r) => r.assignment_id),
+          },
+        });
+        toast("Row order saved", "ok");
+      } catch (err) {
+        toast(err.message, "error");
+        await loadPrintSheets(ensurePsState().roundId);
+      }
+    });
   }
   if ($("psRowModal")) {
     $("psRowCloseBtn").addEventListener("click", () => { $("psRowModal").hidden = true; });
@@ -2620,7 +2704,8 @@ function buildPaperRegisterPages(sheets) {
             session_id: sheet.session_id,
             sheet_name: sheet.sheet_name,
             senior_id: sheet.senior_id || null,
-            insert_after_order: row.row_order ?? absIdx,
+            insert_after_assignment_id: row.assignment_id,
+            insert_after_order: absIdx,
             after_label: `Row ${absIdx} (${row.name})`,
             room: row.room || "",
           }));
@@ -2631,15 +2716,17 @@ function buildPaperRegisterPages(sheets) {
                 session_id: sheet.session_id,
                 sheet_name: sheet.sheet_name,
                 senior_id: sheet.senior_id || null,
+                insert_after_assignment_id: 0,
                 insert_after_order: 0,
                 after_label: "Top of sheet (before Row 1)",
                 room: row.room || "",
               }))
             : "";
           return `
-            <tr class="${rowCls}${highlightCls}" data-assignment-id="${row.assignment_id}">
+            <tr class="${rowCls}${highlightCls}" data-assignment-id="${row.assignment_id}" data-sheet-key="${escapeHtml(sheet.key)}" draggable="true">
               <td class="col-no td-insert-anchor">
                 <div class="td-no-wrap">
+                  <span class="drag-handle no-print" title="Drag to reorder">⋮⋮</span>
                   <span>${absIdx}</span>
                   ${insertTopPayload ? `<button type="button" class="row-insert-btn row-insert-top no-print" title="Insert row at top" data-ps-insert="${insertTopPayload}">+</button>` : ""}
                   <button type="button" class="row-insert-btn row-insert-bottom no-print" title="Insert row below Row ${absIdx}" data-ps-insert="${insertAfterPayload}">+</button>
@@ -2773,6 +2860,7 @@ function openPsRowModal(row) {
       session_id: row.session_id,
       sheet_name: row.sheet_name,
       senior_id: row.senior_id || null,
+      insert_after_assignment_id: row.insert_after_assignment_id,
       insert_after_order: row.insert_after_order,
     };
     $("psRowModalTitle").textContent = `Insert Row (${row.after_label || row.sheet_name})`;

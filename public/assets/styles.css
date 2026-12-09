@@ -876,6 +876,19 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
 }
 .senior-toast.error { background: #dc2626; }
 .senior-toast.ok { background: #0d9488; }
+.drag-handle {
+  cursor: grab;
+  color: #94a3b8;
+  font-size: 11px;
+  letter-spacing: -1px;
+  margin-right: 3px;
+  user-select: none;
+}
+.drag-handle:hover { color: #0f766e; }
+tr[draggable="true"]:active .drag-handle { cursor: grabbing; }
+tr.dragging-row { opacity: 0.45; background: #e0f2fe !important; }
+tr.drag-over-top td { border-top: 2.5px solid #0d9488 !important; }
+tr.drag-over-bottom td { border-bottom: 2.5px solid #0d9488 !important; }
 
 .bottom-footer {
   display: flex; justify-content: space-between; align-items: center;

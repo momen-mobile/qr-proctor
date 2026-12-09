@@ -127,7 +127,9 @@ export async function onRequestGet({ request, env }) {
         SELECT pa.id AS assignment_id, pa.room_id, pa.role_in_room, pa.affiliation_type,
                p.id AS proctor_id, p.full_name, p.mobile_normalized, p.mobile_secondary,
                COALESCE(ar.status, 'NOT_CHECKED_IN') AS attendance_status,
-               COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time
+               COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time,
+               COALESCE(ar.departure_status, 'NOT_DEPARTED') AS departure_status,
+               ar.departure_timestamp::text AS departure_time
         FROM proctor_assignments pa
         JOIN proctors p ON p.id = pa.proctor_id
         LEFT JOIN attendance_records ar ON ar.session_id = pa.session_id AND ar.proctor_id = pa.proctor_id
@@ -153,6 +155,7 @@ export async function onRequestGet({ request, env }) {
 
     let totalPeople = 0;
     let approved = 0;
+    let departed = 0;
     let pending = 0;
     let notCheckedIn = 0;
     for (const rm of rooms) {
@@ -165,6 +168,7 @@ export async function onRequestGet({ request, env }) {
         } else {
           notCheckedIn++;
         }
+        if (p.departure_status === "DEPARTED") departed++;
       }
     }
 
@@ -193,6 +197,7 @@ export async function onRequestGet({ request, env }) {
         total_rooms: rooms.length,
         total_people: totalPeople,
         approved,
+        departed,
         pending,
         not_checked_in: notCheckedIn,
       },
@@ -223,7 +228,7 @@ export async function onRequestPost({ request, env }) {
     const sessionId = requireInt(body.session_id, "session_id");
     const roomId = requireInt(body.room_id, "room_id");
     const action = String(body.action || "PRESENT").trim().toUpperCase();
-    if (!["PRESENT", "ABSENT", "RESET"].includes(action)) {
+    if (!["PRESENT", "ABSENT", "RESET", "DEPART", "RESET_DEPART"].includes(action)) {
       return jsonResponse({ ok: false, error: "Invalid action" }, 400);
     }
 
@@ -287,12 +292,49 @@ export async function onRequestPost({ request, env }) {
     `;
 
     let updated = 0;
-    const newStatus = action === "PRESENT" ? "PRESENT_APPROVED" : action === "ABSENT" ? "ABSENT" : "NOT_CHECKED_IN";
+    const newStatus =
+      action === "PRESENT" || action === "DEPART"
+        ? "PRESENT_APPROVED"
+        : action === "ABSENT"
+          ? "ABSENT"
+          : "NOT_CHECKED_IN";
 
     for (const a of assignments) {
       if (action === "RESET") {
         await sql`
           DELETE FROM attendance_records
+          WHERE session_id = ${sessionId} AND proctor_id = ${a.proctor_id}
+        `;
+      } else if (action === "DEPART") {
+        await sql`
+          INSERT INTO attendance_records (
+            attendance_session_id, session_id, building_id, room_id, proctor_id, assignment_id,
+            status, approval_method, request_timestamp, approved_by_user_id, approving_senior_id, approval_timestamp,
+            departure_status, departure_timestamp, departure_by_user_id, departure_by_senior_id
+          ) VALUES (
+            ${attendanceSessionId}, ${sessionId}, ${buildingId}, ${roomId}, ${a.proctor_id}, ${a.assignment_id},
+            'PRESENT_APPROVED', 'SENIOR_MAGIC_LINK', NOW(), ${sp.user_id}, ${sp.senior_proctor_id}, NOW(),
+            'DEPARTED', NOW(), ${sp.user_id}, ${sp.senior_proctor_id}
+          )
+          ON CONFLICT (session_id, proctor_id) DO UPDATE SET
+            status = CASE
+              WHEN attendance_records.status IN ('PRESENT_APPROVED', 'MANUALLY_ADDED_APPROVED') THEN attendance_records.status
+              ELSE 'PRESENT_APPROVED'
+            END,
+            request_timestamp = COALESCE(attendance_records.request_timestamp, NOW()),
+            approval_timestamp = COALESCE(attendance_records.approval_timestamp, NOW()),
+            departure_status = 'DEPARTED',
+            departure_timestamp = NOW(),
+            departure_by_user_id = ${sp.user_id},
+            departure_by_senior_id = ${sp.senior_proctor_id}
+        `;
+      } else if (action === "RESET_DEPART") {
+        await sql`
+          UPDATE attendance_records
+          SET departure_status = 'NOT_DEPARTED',
+              departure_timestamp = NULL,
+              departure_by_user_id = NULL,
+              departure_by_senior_id = NULL
           WHERE session_id = ${sessionId} AND proctor_id = ${a.proctor_id}
         `;
       } else {

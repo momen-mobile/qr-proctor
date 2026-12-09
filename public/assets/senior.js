@@ -203,7 +203,7 @@
       baseRooms = exact.length ? exact : baseRooms.filter((rm) => String(rm.floor_label || "").trim().toLowerCase().includes(sf));
     }
 
-    let sPeople = 0, sApproved = 0, sPending = 0, sMissing = 0;
+    let sPeople = 0, sApproved = 0, sDeparted = 0, sPending = 0, sMissing = 0;
     for (const rm of baseRooms) {
       for (const p of rm.people || []) {
         sPeople++;
@@ -211,12 +211,14 @@
         if (st.group === "APPROVED") sApproved++;
         else if (st.group === "PENDING_APPROVAL") sPending++;
         else sMissing++;
+        if (p.departure_status === "DEPARTED") sDeparted++;
       }
     }
     $("seniorSummary").innerHTML = `
       <div class="stat"><div class="value">${baseRooms.length}</div><div class="label">Total Rooms</div></div>
       <div class="stat"><div class="value">${sPeople}</div><div class="label">Total Assigned</div></div>
       <div class="stat ok"><div class="value">${sApproved}</div><div class="label">Present</div></div>
+      <div class="stat"><div class="value">${sDeparted}</div><div class="label">Departed</div></div>
       <div class="stat warn"><div class="value">${sPending + sMissing}</div><div class="label">Not Checked In</div></div>
     `;
 
@@ -260,7 +262,8 @@
           : "";
         const allProctorIds = rm.people.map((p) => p.proctor_id).filter(Boolean);
         const markAllBtn = allProctorIds.length
-          ? `<button class="btn small teal" type="button" data-mark-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Present ✓</button>`
+          ? `<button class="btn small teal" type="button" data-mark-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Present ✓</button>
+             <button class="btn small secondary" type="button" data-depart-all="${rm.room_id}" data-proctors="${esc(JSON.stringify(allProctorIds))}">Mark All Departed ✓</button>`
           : "";
         const peopleRows = rm.people.length
           ? rm.people
@@ -270,6 +273,7 @@
                 const wa = waUrl(person.mobile_normalized);
                 const isPresent = st.group === "APPROVED";
                 const isAbsent = person.attendance_status === "ABSENT";
+                const isDeparted = person.departure_status === "DEPARTED";
                 return `
                   <div class="senior-person-row">
                     <div class="senior-person-info">
@@ -284,8 +288,10 @@
                     </div>
                     <div class="senior-person-actions">
                       <span class="badge ${st.cls}">${st.label}${person.attendance_time ? ` · ${esc(fmtShortTime(person.attendance_time))}` : ""}</span>
+                      ${isDeparted ? `<span class="badge info">Departed ✓${person.departure_time ? ` · ${esc(fmtShortTime(person.departure_time))}` : ""}</span>` : ""}
                       <button class="btn small ${isPresent ? "secondary" : "teal"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isPresent ? "RESET" : "PRESENT"}">${isPresent ? "Undo" : "Present ✓"}</button>
                       <button class="btn small ${isAbsent ? "secondary" : "danger"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isAbsent ? "RESET" : "ABSENT"}">${isAbsent ? "Undo" : "Absent"}</button>
+                      <button class="btn small ${isDeparted ? "secondary" : "ghost"}" type="button" data-mark-room="${rm.room_id}" data-mark-proctor="${person.proctor_id}" data-mark-action="${isDeparted ? "RESET_DEPART" : "DEPART"}">${isDeparted ? "Undo Depart" : "Depart ✓"}</button>
                       ${phone ? `<a class="btn small ghost" href="tel:${esc(phone)}">Call</a>` : ""}
                       ${wa ? `<a class="btn small secondary" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
                     </div>
@@ -348,6 +354,14 @@
       const ids = JSON.parse(allBtn.dataset.proctors || "[]");
       allBtn.disabled = true;
       markAttendance(roomId, ids, "PRESENT").finally(() => { allBtn.disabled = false; });
+      return;
+    }
+    const departAllBtn = e.target.closest("[data-depart-all]");
+    if (departAllBtn) {
+      const roomId = Number(departAllBtn.dataset.departAll);
+      const ids = JSON.parse(departAllBtn.dataset.proctors || "[]");
+      departAllBtn.disabled = true;
+      markAttendance(roomId, ids, "DEPART").finally(() => { departAllBtn.disabled = false; });
       return;
     }
     const btn = e.target.closest("[data-mark-room]");

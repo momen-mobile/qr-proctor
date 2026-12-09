@@ -547,6 +547,8 @@ function bindEvents() {
     if (action === "manual") manualAttendance(proctorId).catch((err) => toast(err.message, "error"));
     if (action === "replacement") requestReplacementFor(proctorId).catch((err) => toast(err.message, "error"));
     if (action === "excuse") openExcuse(Number(button.dataset.assignment));
+    if (action === "depart") markRoomDeparture(proctorId, "DEPART").catch((err) => toast(err.message, "error"));
+    if (action === "undo-depart") markRoomDeparture(proctorId, "RESET_DEPART").catch((err) => toast(err.message, "error"));
   });
 
   $("reassignForm").addEventListener("submit", async (event) => {
@@ -1181,6 +1183,7 @@ function renderDashboard() {
   const stats = d.stats || {};
   $("statTotal").textContent = stats.total_assigned ?? 0;
   $("statApproved").textContent = stats.approved ?? 0;
+  if ($("statDeparted")) $("statDeparted").textContent = stats.departed ?? 0;
   $("statPending").textContent = stats.pending_approval ?? 0;
   $("statMissing").textContent = stats.missing ?? 0;
 
@@ -1196,7 +1199,7 @@ function renderDashboard() {
 function renderRoster(roster) {
   const tbody = $("rosterBody");
   if (!roster.length) {
-    tbody.innerHTML = `<tr><td colspan="6"><div class="empty">${escapeHtml(t("No proctors in this room"))}</div></td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7"><div class="empty">${escapeHtml(t("No proctors in this room"))}</div></td></tr>`;
     return;
   }
   const isOpen = state.dashboard?.attendance_session?.status === "OPEN";
@@ -1208,21 +1211,28 @@ function renderRoster(roster) {
       const canManual = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
       const canReplace = !isExcused && isOpen && ["NOT_REQUESTED", "ABSENT"].includes(p.attendance_status);
       const canExcuse = !isExcused && isOpen && isAdmin;
+      const isDeparted = p.departure_status === "DEPARTED";
+      const canDepart = !isExcused && (isAdmin || isOpen);
       const stateCell = isExcused
         ? `<span class="badge warn">${escapeHtml(t("Excused"))}</span>${p.replaced_by_name ? `<div class="notice">${escapeHtml(t("Replaced by:"))} ${escapeHtml(p.replaced_by_name)}</div>` : ""}`
         : statusBadge(p.attendance_status);
+      const departCell = isDeparted
+        ? `<span class="badge info">✓ ${escapeHtml(t("Departed"))}</span>${p.departure_timestamp ? `<div class="notice">${escapeHtml(fmtTime(p.departure_timestamp))}</div>` : ""}`
+        : `<span class="notice">—</span>`;
       return `
         <tr class="${isExcused ? "row-excused" : ""}">
           <td data-label="${escapeHtml(t("Name"))}"><strong>${escapeHtml(p.full_name)}</strong>${p.employee_id ? `<div class="notice">${escapeHtml(p.employee_id)}</div>` : ""}</td>
           <td data-label="${escapeHtml(t("Role"))}">${escapeHtml(p.role_in_room || "—")}</td>
           <td class="mono" dir="ltr" data-label="${escapeHtml(t("Mobile"))}">${escapeHtml(formatPhoneDisplay(p.mobile_normalized) || "—")}</td>
           <td data-label="${escapeHtml(t("Status"))}">${stateCell}${p.rejection_reason ? `<div class="notice">${escapeHtml(p.rejection_reason)}</div>` : ""}</td>
-          <td data-label="${escapeHtml(t("Request Time"))}">${escapeHtml(fmtTime(p.approval_timestamp || p.request_timestamp))}</td>
+          <td data-label="${escapeHtml(t("Arrival Time"))}">${escapeHtml(fmtTime(p.approval_timestamp || p.request_timestamp))}</td>
+          <td data-label="${escapeHtml(t("Departure"))}">${departCell}</td>
           <td data-label="${escapeHtml(t("Actions"))}">
             <div class="actions">
               ${canReview ? `<button class="btn small teal" data-action="approve" data-id="${p.record_id}">${escapeHtml(t("Approve"))}</button>
                 <button class="btn small danger" data-action="reject" data-id="${p.record_id}">${escapeHtml(t("Reject"))}</button>` : ""}
               ${canManual ? `<button class="btn small secondary" data-action="manual" data-proctor="${p.proctor_id}">${escapeHtml(t("Manual Entry"))}</button>` : ""}
+              ${canDepart ? `<button class="btn small ${isDeparted ? "secondary" : "ghost"}" data-action="${isDeparted ? "undo-depart" : "depart"}" data-proctor="${p.proctor_id}">${escapeHtml(t(isDeparted ? "Undo Depart" : "Depart ✓"))}</button>` : ""}
               ${canReplace ? `<button class="btn small ghost" data-action="replacement" data-proctor="${p.proctor_id}">${escapeHtml(t("Request Replacement"))}</button>` : ""}
               ${canExcuse ? `<button class="btn small danger" data-action="excuse" data-assignment="${p.assignment_id}">${escapeHtml(t("Excuse & Replace"))}</button>` : ""}
             </div>
@@ -1504,6 +1514,7 @@ function renderBoard() {
     boardChip("Not Started", totals.not_started, "warn", "NOT_STARTED"),
     boardChip("Assigned", totals.assigned, "", "ASSIGNED"),
     boardChip("Present", totals.approved, "ok", "PRESENT"),
+    boardChip("Departed", totals.departed || 0, "info", "DEPARTED"),
     boardChip("Absent", totals.absent || 0, "bad", "ABSENT"),
   ].join("");
 
@@ -1521,6 +1532,7 @@ function renderBoard() {
     if (bf === "NOT_STARTED" && (room.attendance_status === "OPEN" || room.attendance_status === "CLOSED")) return false;
     if (bf === "ASSIGNED" && !(Number(room.assigned) > 0)) return false;
     if (bf === "PRESENT" && !(Number(room.approved) > 0)) return false;
+    if (bf === "DEPARTED" && !(Number(room.departed) > 0)) return false;
     if (bf === "ABSENT" && !(Number(room.absent) > 0)) return false;
     if (bf === "PENDING" && !(Number(room.pending) > 0)) return false;
     if (bf === "REJECTED" && !(Number(room.rejected) > 0)) return false;
@@ -1565,6 +1577,7 @@ function renderBoard() {
             <div class="room-stats">
               <span>${Number(room.assigned) || 0} ${escapeHtml(t("Assigned"))}</span>
               <span class="ok">${Number(room.approved) || 0} ${escapeHtml(t("Present"))}</span>
+              ${Number(room.departed) > 0 ? `<span class="info">${Number(room.departed)} ${escapeHtml(t("Departed"))}</span>` : ""}
               ${Number(room.absent) > 0 ? `<span class="bad">${Number(room.absent)} ${escapeHtml(t("Absent"))}</span>` : ""}
             </div>
             <div class="room-actions">
@@ -1805,6 +1818,27 @@ async function manualAttendance(proctorId) {
   });
   toast(t("Manual attendance recorded"), "ok");
   await loadRoom();
+}
+
+async function markRoomDeparture(proctorId, action = "DEPART") {
+  const d = state.dashboard;
+  if (!d) return;
+  const res = await api("/api/attendance/departure", {
+    method: "POST",
+    body: {
+      session_id: d.meta.session_id,
+      room_id: d.meta.room_id,
+      proctor_id: proctorId,
+      action,
+    },
+  });
+  if (res.dashboard) {
+    state.dashboard = res.dashboard;
+    renderDashboard();
+  } else {
+    await loadRoom();
+  }
+  toast(t(action === "DEPART" ? "Departure recorded" : "Departure undone"), "ok");
 }
 
 async function requestReplacementFor(proctorId) {
@@ -2749,10 +2783,18 @@ function buildPaperRegisterPages(sheets) {
                   ? `<span class="ps-time-live ${row.attendance_status === "ABSENT" ? "absent" : "present"} no-print">${escapeHtml(new Date(row.attendance_time).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Cairo" }))}</span><span class="ps-time-print-only">__ : __</span>`
                   : "__ : __"
               }</td>
-              <td class="col-sig"><div class="sig-line"></div></td>
+              <td class="col-sig">${
+                row.departure_status === "DEPARTED"
+                  ? `<span class="ps-att-pill departed no-print">✓ Departed</span>`
+                  : ""
+              }<div class="sig-line"></div></td>
               <td class="col-time td-actions-anchor">
                 <div class="td-time-wrap">
-                  <span>__ : __</span>
+                  <span>${
+                    row.departure_time && row.departure_status === "DEPARTED"
+                      ? `<span class="ps-time-live departed no-print">${escapeHtml(new Date(row.departure_time).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Africa/Cairo" }))}</span><span class="ps-time-print-only">__ : __</span>`
+                      : "__ : __"
+                  }</span>
                   <div class="row-actions-bar no-print">
                     <button type="button" class="row-act-btn row-edit-btn" title="Edit" data-ps-edit="${editPayload}">✏️</button>
                     <button type="button" class="row-act-btn row-del-btn" title="Delete" data-ps-del="${row.assignment_id}" data-ps-name="${escapeHtml(row.name)}">×</button>

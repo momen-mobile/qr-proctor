@@ -73,7 +73,9 @@ export async function onRequestGet({ request, env }) {
              COALESCE(p.mobile_normalized, p.mobile_raw, '') AS mobile,
              COALESCE(pa.affiliation_type, p.affiliation_type, '') AS ipep,
              COALESCE(ar.status, 'NOT_REQUESTED') AS attendance_status,
-             COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time
+             COALESCE(ar.approval_timestamp, ar.request_timestamp)::text AS attendance_time,
+             COALESCE(ar.departure_status, 'NOT_DEPARTED') AS departure_status,
+             ar.departure_timestamp::text AS departure_time
       FROM proctor_assignments pa
       JOIN proctors p ON p.id = pa.proctor_id
       JOIN rooms r ON r.id = pa.room_id
@@ -143,6 +145,8 @@ export async function onRequestGet({ request, env }) {
         room: r.room_number || "",
         attendance_status: r.attendance_status || "NOT_REQUESTED",
         attendance_time: r.attendance_time || null,
+        departure_status: r.departure_status || "NOT_DEPARTED",
+        departure_time: r.departure_time || null,
       });
     }
 

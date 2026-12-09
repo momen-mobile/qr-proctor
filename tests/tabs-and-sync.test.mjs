@@ -5,6 +5,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { onRequestGet as accountsGet } from "../functions/api/accounts.js";
+import { onRequestPost as departurePost } from "../functions/api/attendance/departure.js";
 import { onRequestGet as printSheetsGet, onRequestPatch as printSheetsPatch } from "../functions/api/print-sheets.js";
 import { onRequestGet as seniorBoardGet, onRequestPost as seniorBoardPost } from "../functions/api/public/senior-board.js";
 import { onRequestPost as cloneCenterPost } from "../functions/api/rounds/clone-center.js";
@@ -45,7 +46,7 @@ test("senior-board.js filters out empty rooms and persists PRESENT/ABSENT", () =
   const src = fs.readFileSync(path.resolve("functions/api/public/senior-board.js"), "utf8");
   assert.ok(src.includes(".filter((rm) => rm.people.length > 0)"), "senior-board GET must exclude rooms with 0 proctors");
   assert.ok(src.includes("FROM proctor_assignments") && src.includes("LIMIT 1"), "senior-board GET must pick a session with active proctors");
-  assert.ok(src.includes('action === "PRESENT" ? "PRESENT_APPROVED" : action === "ABSENT" ? "ABSENT"'), "senior-board POST must map PRESENT and ABSENT");
+  assert.ok(src.includes('"PRESENT_APPROVED"') && src.includes('"ABSENT"'), "senior-board POST must map PRESENT and ABSENT");
   assert.ok(src.includes("INSERT INTO attendance_records"), "senior-board POST must upsert attendance_records");
   assert.equal(typeof seniorBoardGet, "function");
   assert.equal(typeof seniorBoardPost, "function");
@@ -177,6 +178,16 @@ test("no native browser alert/confirm/prompt dialogs remain in public assets", (
     const content = fs.readFileSync(path.resolve(f), "utf8");
     assert.equal(/\b(alert|confirm|prompt)\(/.test(content), false, `Found native dialog in ${f}`);
   }
+});
+
+test("departure tracking is wired across senior-board, departure API, print-sheets, and services", () => {
+  const sbSrc = fs.readFileSync(path.resolve("functions/api/public/senior-board.js"), "utf8");
+  const psSrc = fs.readFileSync(path.resolve("functions/api/print-sheets.js"), "utf8");
+  const srvSrc = fs.readFileSync(path.resolve("lib/services.mjs"), "utf8");
+  assert.ok(sbSrc.includes('"DEPART"') && sbSrc.includes("departure_status"));
+  assert.ok(psSrc.includes("departure_status") && psSrc.includes("departure_time"));
+  assert.ok(srvSrc.includes("departure_timestamp") && srvSrc.includes('"Departure Status"'));
+  assert.equal(typeof departurePost, "function");
 });
 
 test("seniorBoardToken roundtrip works for Accounts & Print Sheets", async () => {

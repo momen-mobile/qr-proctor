@@ -821,6 +821,11 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
   color: #991b1b;
   border: 1px solid #fca5a5;
 }
+.ps-att-pill.departed {
+  background: #dbeafe;
+  color: #1e40af;
+  border: 1px solid #93c5fd;
+}
 .ps-time-live {
   display: inline-block;
   font-size: 9.5px;
@@ -838,6 +843,11 @@ td.col-room { background: #ffffff !important; font-weight: 700; font-size: 9.2pt
   background: #fef2f2;
   color: #991b1b;
   border: 1px solid #fecaca;
+}
+.ps-time-live.departed {
+  background: #eff6ff;
+  color: #1e40af;
+  border: 1px solid #bfdbfe;
 }
 .ps-time-print-only { display: none; }
 @media print {

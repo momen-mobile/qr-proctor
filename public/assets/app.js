@@ -385,7 +385,7 @@ async function enterApp() {
         loadBoard({ silent: true }).catch(() => {});
       } else if (document.getElementById("panel-room")?.classList.contains("active") && $("sessionSelect")?.value && $("roomSelect")?.value) {
         loadRoom().catch(() => {});
-      } else if (document.getElementById("panel-print-sheets")?.classList.contains("active") && state.printSheets) {
+      } else if (document.getElementById("panel-print-sheets")?.classList.contains("active") && state.printSheets && !state.psReorderInFlight) {
         loadPrintSheets(null, { silent: true }).catch(() => {});
       }
     };
@@ -847,6 +847,7 @@ function bindEvents() {
       sheet.rows.forEach((r, idx) => { r.row_order = idx + 1; });
 
       renderPrintWorkspace();
+      state.psReorderInFlight = true;
       try {
         await api("/api/print-sheets", {
           method: "PATCH",
@@ -861,6 +862,8 @@ function bindEvents() {
       } catch (err) {
         toast(err.message, "error");
         await loadPrintSheets(ensurePsState().roundId);
+      } finally {
+        state.psReorderInFlight = false;
       }
     });
   }

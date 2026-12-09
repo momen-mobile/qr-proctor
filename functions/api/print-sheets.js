@@ -2,6 +2,7 @@ import { getSql, jsonResponse } from "../../lib/db.mjs";
 import { errorResponse, readJson, requireInt, requireText, requireUser } from "../../lib/http.mjs";
 import { normalizeEgyptianMobile, normalizeName, parseExamDate } from "../../lib/excel_importer.mjs";
 import { ensureBoardShortLinks, issueSeniorBoardToken } from "../../lib/security.mjs";
+import { intArrayLiteral } from "../../lib/scope.mjs";
 
 /**
  * GET /api/print-sheets?building_id=&session_id=
@@ -291,11 +292,26 @@ export async function onRequestPatch({ request, env }) {
       const buildingId = requireInt(body.building_id, "building_id");
       const sessionId = requireInt(body.session_id, "session_id");
       const ids = body.reorder_assignment_ids.map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0);
-      for (let i = 0; i < ids.length; i++) {
+      if (ids.length > 0) {
+        const soRows = await sql`
+          SELECT COALESCE(MIN(sheet_order), 1)::int AS so
+          FROM proctor_assignments
+          WHERE id = ANY(${intArrayLiteral(ids)}::int[])
+            AND building_id = ${buildingId}
+            AND session_id = ${sessionId}
+            AND status = 'ACTIVE'
+        `;
+        const sheetOrder = soRows[0]?.so || 1;
+        const payloadRows = ids.map((id, idx) => ({ id, ord: idx + 1 }));
         await sql`
-          UPDATE proctor_assignments
-          SET row_order = ${i + 1}
-          WHERE id = ${ids[i]} AND building_id = ${buildingId} AND session_id = ${sessionId} AND status = 'ACTIVE'
+          UPDATE proctor_assignments pa
+          SET row_order = x.ord,
+              sheet_order = ${sheetOrder}
+          FROM jsonb_to_recordset(${JSON.stringify(payloadRows)}::jsonb) AS x(id int, ord int)
+          WHERE pa.id = x.id
+            AND pa.building_id = ${buildingId}
+            AND pa.session_id = ${sessionId}
+            AND pa.status = 'ACTIVE'
         `;
       }
       return jsonResponse({ ok: true, reordered: ids.length });

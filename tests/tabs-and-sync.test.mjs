@@ -81,7 +81,7 @@ test("print-sheets.js queries attendance_status and supports Head cascade, posit
   assert.ok(src.includes("attendance_status: r.attendance_status || \"NOT_REQUESTED\""));
   assert.ok(src.includes("cascadeHeadNameUpdate"));
   assert.ok(src.includes("insert_after_assignment_id"));
-  assert.ok(src.includes("reorder_assignment_ids"));
+  assert.ok(src.includes("reorder_assignment_ids") && src.includes("jsonb_to_recordset"));
   assert.equal(typeof printSheetsGet, "function");
   assert.equal(typeof printSheetsPatch, "function");
 });
